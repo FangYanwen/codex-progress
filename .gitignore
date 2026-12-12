@@ -1,0 +1,19 @@
+node_modules/
+.panel-build/
+*.log
+*.sqlite*
+.env*
+*.tsbuildinfo
+
+# Machine-specific notes, local captures and private backup archives.
+/README.local.md
+/docs/
+/releases/
+/scripts/common.ps1
+/scripts/install.ps1
+/scripts/uninstall.ps1
+/scripts/rules.md
+.DS_Store
+Thumbs.db
+.codex/
+*.jsonl

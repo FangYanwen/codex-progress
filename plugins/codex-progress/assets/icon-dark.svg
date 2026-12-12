@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
+  <defs><linearGradient id="ring" x1="4" y1="33" x2="35" y2="9" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#31D9AE"/><stop offset=".52" stop-color="#2ACADB"/><stop offset="1" stop-color="#72A4FF"/>
+  </linearGradient></defs>
+  <path d="M32.7 20A12.7 12.7 0 0 1 20 32.7" stroke="#435973" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M12.1 29.95a12.7 12.7 0 1 1 19.1-16" stroke="url(#ring)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M20.95 22.8a3.24 3.24 0 1 1-4.15-4.96l10.43-5.18a.53.53 0 0 1 .67.79z" fill="#E6F4FF"/>
+  <circle cx="19" cy="20.45" r="1.12" fill="#183047"/>
+</svg>

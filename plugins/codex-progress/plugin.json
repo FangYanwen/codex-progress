@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codex-progress",
+  "version": "1.0.0",
+  "description": "在当前本地会话右侧查看任务清单、回答正文均速和最近请求速度。",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "任务进度与速度",
+        "shortDescription": "在会话右侧追踪任务和 token/s",
+        "longDescription": "展示实际任务进度、阻塞原因、正文输出均速和模型请求趋势。数据保存在本机。",
+        "category": "Productivity",
+        "brandColor": "#0DAD8B",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/logo.png",
+        "defaultPrompt": ["打开当前对话的任务进度和速度面板"]
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "local-task-monitor",
+  "interface": { "displayName": "本地任务监测" },
+  "plugins": [
+    {
+      "name": "codex-progress",
+      "source": { "source": "local", "path": "./plugins/codex-progress" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

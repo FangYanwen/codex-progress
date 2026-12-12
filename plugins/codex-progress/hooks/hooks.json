@@ -1,0 +1,53 @@
+{
+  "description": "为当前会话记录请求耗时、输出量和任务结束状态。仅在本机处理。",
+  "hooks": {
+    "PreModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "commandWindows": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "commandWindows": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "commandWindows": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "commandWindows": "node --disable-warning=ExperimentalWarning \"${PLUGIN_ROOT}/dist/hooks.cjs\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}
