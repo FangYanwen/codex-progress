@@ -21,7 +21,7 @@
 | [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.0/codex-progress-1.0.0-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
 | [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.0/codex-progress-1.0.0-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
 
-可在 [Releases](https://github.com/FangYanwen/codex-progress/releases/latest) 获取对应 ZIP 和 SHA-256 校验文件。使用 **Code → Download ZIP** 下载源码时，以上入口位于 `scripts/share/`，也可以在解压后的仓库根目录运行以下命令。
+可在 [Releases](https://github.com/FangYanwen/codex-progress/releases/latest) 获取对应 ZIP 和 SHA-256 校验文件。双击启动请使用上表的系统专用安装包。通过 **Code → Download ZIP** 或 Git 获取源码时，Mac 启动脚本可能没有执行权限，请在仓库根目录运行以下命令。
 
 ```sh
 node scripts/share/setup.cjs menu
