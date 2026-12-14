@@ -1,4 +1,5 @@
-import type { Metrics, Task } from '../shared/types'
+import { defaults, type Metrics, type Snapshot, type Task } from '../shared/types'
+import { speedView } from './speed'
 import type { Link } from './bridge'
 
 export const runtimeLabels = {
@@ -29,6 +30,15 @@ export function runtimeState(link: Link, metrics: Metrics, task: Task | undefine
     return 'received'
   if (waiting && !metrics.timing?.ended && metrics.reading === 'ready') return 'waiting'
   return 'idle'
+}
+
+// Both views use the same definition of a fresh answer. A short or stale
+// sample cannot turn an in-flight model request into a task completion.
+export function panelStatus(link: Link, snapshot: Pick<Snapshot,'metrics'|'task'|'taskCurrent'|'settings'|'rejected'>, now: number,
+  view = speedView(snapshot.metrics,(snapshot.settings??defaults).metric,now,snapshot.rejected,link==='online')) {
+  const {metrics, settings, task, taskCurrent}=snapshot
+  return runtimeState(link,metrics,taskCurrent===false ? undefined : task,now,
+    settings?.metric!=='request' && (!metrics.answer||!!metrics.answerPrevious||view.fallback||!!view.bodyOld))
 }
 
 export function requestTime(start: number | undefined, now: number) {

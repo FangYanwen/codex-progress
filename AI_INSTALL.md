@@ -18,10 +18,10 @@
 
 如果当前目录已经是来自该仓库的干净检出，直接使用它。否则创建独立的临时目录。使用 Git 从用户给出的公开 HTTPS 仓库地址浅克隆，或者下载该仓库的源码 ZIP 并完整解压。不要覆盖用户的工作区，不需要用户的 GitHub 密码或访问令牌。
 
-默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.2.0 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
+默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.3.0 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
 
 ```sh
-git clone --depth 1 --branch v1.2.0 https://github.com/FangYanwen/codex-progress.git
+git clone --depth 1 --branch v1.3.0 https://github.com/FangYanwen/codex-progress.git
 cd codex-progress
 git rev-parse HEAD
 git describe --tags --exact-match
@@ -79,7 +79,11 @@ codex plugin list --marketplace local-task-monitor --json
 5. 说明本次验证的是安装、面板可见性还是授权后的真实计时。旧会话没刷新时提示用户保存工作后重启 Codex Desktop。不要主动关闭用户的会话。
 6. 仅清理安装过程中自己新建的临时文件，保留本地市场副本和用户原有文件。
 
-### v1.2.0 功能验收
+### v1.3.0 功能验收
+
+- CodePals 已内置，无需额外的宠物插件、模型、下载素材或指令。更新时保留本地 SQLite 和用户偏好。不要替用户添加模拟任务、刷成长记录、修改默认宠物或重置收藏。
+- 新版工坊默认在「概览」进度条下，初始伙伴是火苗。用户可能已收起或关闭工坊，可从设置查看。新任务中检查工作状态和作品是否随已完成步骤变化。升级前的任务没有宠物绑定，留到下一次真实任务验证。把实际看到的画面与只验证过的安装、可见心跳分开报告。
+- 点名、加油、预览节日与选择工位都是面板本地交互。不要为动画增加模型调用、轮询或进度同步。用户可以关闭工坊，原有测速、进度和统计仍可用。
 
 - 简单问答无需进度工具。多步顺序任务用 `progress_sync` 发送 `{"taskId":"verify","plan":["检查版本","检查组件","验证面板"]}`。收到首次 `shouldOpen=true` 时尝试 `progress_open` 一次。按实际完成数更新，如 `{"taskId":"verify","done":2}`，验收通过后再发 `done:3`。不逐条汇报命令，禁止轮询。
 - 并行等复杂任务用 `action=start` 和完整 `steps`，之后只发 `taskId` 和 `changes`。顺序任务可以按 `"1"` 起的字符串步骤 ID 转入精确状态，受阻或失败提供 `reason`。修改清单用 `action=update` 和完整 `steps`。旧会话未加载新版工具时请开新会话验证。

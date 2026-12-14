@@ -4,7 +4,13 @@
 
 在 Codex Desktop 的会话右侧看任务进度、卡在哪一步，以及回答输出有多快。支持 Windows 和 macOS，使用本地 MCP Server 和 SQLite，不需要单独的 API Key。
 
-**v1.2.0** 用 9 个微彩 SVG 图标区分模型请求、任务和连接状态。点开速度说明查看样本与计算过程，到「统计」查看步骤耗时和插件开销。普通顺序任务可用 `plan` 和 `done` 简写，复杂任务保留原协议。插件自带 Skill，不改全局规则，不额外调用模型。
+**v1.3.0 · CodePals 宠物开发工坊** 让一位伙伴陪你做项目。火苗会在分析时拿起放大镜，写代码时敲键盘，遇到阻塞就举牌求助。点开状态直达真实步骤，点作品查看建造进度。随时可以收起工坊或完全关闭，继续使用原有的进度、测速和统计面板。
+
+![六位伙伴和各自的主题工位。浏览器预览，模拟任务](media/rooms.png)
+
+[六宠动作演示](https://github.com/FangYanwen/codex-progress/releases/download/v1.3.0/crew.mp4) · [从分析到交付](https://github.com/FangYanwen/codex-progress/releases/download/v1.3.0/work.mp4) · [升级和进阶](https://github.com/FangYanwen/codex-progress/releases/download/v1.3.0/growth.mp4)
+
+上图和视频使用浏览器与模拟任务。六个场景并排供对比，日常面板只运行一位伙伴。角色、道具和背景已经打包到本机，播放无需联网。
 
 ## 让 AI 帮你安装
 
@@ -20,8 +26,8 @@
 
 | 系统 | 下载安装包后完整解压 | 卸载 |
 | --- | --- | --- |
-| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.2.0/codex-progress-1.2.0-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
-| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.2.0/codex-progress-1.2.0-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
+| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.3.0/codex-progress-1.3.0-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
+| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.3.0/codex-progress-1.3.0-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
 
 可在 [Releases](https://github.com/FangYanwen/codex-progress/releases/latest) 获取对应 ZIP 和 SHA-256 校验文件。双击启动请使用上表的系统专用安装包。通过 **Code → Download ZIP** 或 Git 获取源码时，Mac 启动脚本可能没有执行权限，请在仓库根目录运行以下命令。
 
@@ -36,6 +42,34 @@ node scripts/share/setup.cjs menu
 在 **Codex 设置 → Hooks** 中查看 `codex-progress@local-task-monitor`，自行审阅并决定是否信任四项 Hooks。命令定义见 [hooks.json](plugins/codex-progress/hooks/hooks.json)，对应源码见 [src/hooks/index.ts](src/hooks/index.ts)。更新后客户端可能提示重新审核。详见 [Codex Hooks 文档](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)。
 
 新建本地对话，直接说“用任务进度与速度跟踪这个任务，检查项目的目录、依赖和构建配置”。也可以只说“打开任务进度和速度面板”。Codex 可以根据任务描述选择内置 Skill，选择后会尝试打开面板。自动匹配取决于客户端和模型。没有自动展开时，从会话右侧的插件入口选择 **任务进度与速度**。如果旧会话仍未加载插件，保存工作后重新启动桌面端。
+
+## 在进度条下打开工坊
+
+1. **点名** 可在任务中把工作交给另一位伙伴，当前作品和完成比例不变。空闲时可改默认宠物。**加油** 或点宠物摸摸头，均不改任务和代码。
+2. **工位** 里可以预览和固定场景。也可让工位跟随宠物，从蒸汽机械工坊、月光图书馆、天空设计室、森林木屋、深海星空站和赛博实验室中自由搭配。
+3. 点**工作状态**定位步骤。并行步骤可依次查看，出现异常时优先显示原始原因。点**作品**查看从设计图到交付的六个阶段。全部完成后点**验收成果**查看收工报告。动画只反映已同步的任务，不能证明构建、测试或发布成功。
+4. 点**名字或等级**查看成长和下一项解锁。初始为火苗，另有糯糯、朵朵、菇仔、泡泡和铆钉。**收藏**里集齐小火车、星空灯、风车、蘑菇屋、八音盒和机器人后，可打开动态全家福。
+5. 在 **设置 → 宠物工坊** 里管理昼夜、环境动画、互动、台词、升级提示和节日。可预览 12 组节日，程序员节还能点小虫。预览只影响当前面板。日期采用本机日历，农历能力缺失时回退至 2020–2050 年的离线表，超出范围只显示可确认的节日。
+6. 场景右上角可收起工坊。关闭「显示动画」或启用系统减少动画时显示静态姿势。切换到其他标签页、隐藏面板或收起工坊会停止完整场景动画。
+
+### 伙伴怎样成长
+
+| 等级 | 累计参与完成的任务 | 新能力 |
+| --- | --- | --- |
+| Lv.1–3 | 0、1、3 | 幼年形态、摸头反馈、专属工具 |
+| Lv.4–7 | 5、8、12、18 | 进阶形态、熟练动作、专属摆件、连续摸头彩蛋 |
+| Lv.8–10 | 25、40、60 | 成熟形态、工具光效、专属称号 |
+
+开工时确定作品。任务内确实完成过步骤的每位伙伴，只有在整份清单全部完成后才各得一次成长。失败、中断、反复同步、重开已结算任务、预览或加油不会重复奖励。切换已解锁形态不掉级。升级前已有任务或关闭工坊期间新建的任务不补发奖励。
+
+<details>
+<summary>查看 18 套成长外观和全家福（模拟数据）</summary>
+
+![幼年、进阶和成熟三种外观](media/forms.png)
+
+<img src="media/family.png" width="380" alt="收藏六款作品后的全家福">
+
+</details>
 
 ## 面板里有什么
 
@@ -150,11 +184,25 @@ node scripts/share/setup.cjs menu
 
 另测本地通信。在同一个静止的四步任务中，首次读取加 12 次可见心跳，间隔 1 秒。双向 JSON-RPC 合计从 24,878 降至 6,054 字节，约减少 75.7%。新版首次读取完整快照，接着收到 12 次无变化回执。实际传输量随任务、测速数据和设置变化。这些本机字节与上述模型交互 Token 分开统计。
 
+### v1.3.0 工坊的模型交互开销
+
+在独立目录分别启动 v1.2.0 和 v1.3.0 的正式 MCP Server，重放同一组参数，按 `o200k_base` 对紧凑 JSON 参数和实际文本回执逐次计数。这里每组均包含一次打开面板，任务标题、同步时点与上面的历史样例可能不同。
+
+| 场景 | 同步 + 打开 | 参数 | 回执 | v1.2.0 合计 | v1.3.0 合计 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 四步顺序 | 3 + 1 | 56 | 22 | 78 | 78 |
+| 十步顺序 | 6 + 1 | 117 | 37 | 154 | 154 |
+| 并行、受阻后恢复 | 6 + 1 | 199 | 37 | 236 | 236 |
+
+两版的完整 Skill 均为 121 Token。三个模型可见工具的完整 JSON（含 MCP 元数据）均为 569 Token，与上表只数名称、说明和输入结构的口径不同。工坊复用面板本地快照和设置工具，动作、成长和节日无需模型参与。没有新增模型请求、进度同步或定时轮询。上述计数不代表整轮对话消耗或实际费用。
+
 ## 本地数据和兼容性
 
 安装器通过 Codex CLI 注册 `local-task-monitor` 市场并启用插件。市场副本位于 `CODEX_HOME/progress-share`，默认在用户主目录的 `.codex` 下。安装、更新和卸载均不读写 `AGENTS.md` 或 `AGENTS.override.md`。旧版的个人规则不会被自动清理。已存在的其他同名市场会触发保护。
 
 插件通过 stdio 工作。运行时不监听 HTTP 端口，不把会话发送给外部服务，不额外调用模型进行测速。插件读取当前线程对应的本地记录，只将任务摘要、数值及必要的关联信息保存到 `PLUGIN_DATA/progress.sqlite`。默认保留 30 天，可改为 7 或 14 天。缩短保留时间会清理过期插件记录，不删除 Codex 会话文件。请不要将密码或密钥放进步骤标题和原因。
+
+任务里的开工伙伴、在岗伙伴、作品和参与记录随任务保存。个人偏好、各宠物累计完成数、外观选择及已解锁作品在本机跨项目共享，独立于任务历史清理。关闭工坊、升级或缩短历史保留天数都会保留这些记录。工坊只读取已有步骤和运行状态，不额外保存聊天正文、源码、提示词或凭证。
 
 **检查更新** 默认只在点击时访问 GitHub 公开仓库的最新正式版接口。可选择面板可见时每天自动检查一次，跨会话共享结果。请求不携带任务、会话内容或账号凭证。GitHub 会接收到网络连接所需的信息。发现新版可打开发布说明或下载对应压缩包，插件不会自动安装。离线时其余功能仍可用。
 
@@ -162,7 +210,7 @@ node scripts/share/setup.cjs menu
 
 ## 开发与打包
 
-前端使用 Vue 3、TypeScript 和 Vite。服务端使用 Node.js、MCP SDK 和内置 SQLite。仓库内包含可直接安装的构建产物。
+前端使用 Vue 3、TypeScript 和 Vite。工坊使用原创 WebP 角色图集、SVG 道具图层、CSS 和 Web Animations API。18 套外观各有 12 格手绘姿势，动作按 60 Hz 时间轴编排，实际帧率由设备和宿主决定。服务端使用 Node.js、MCP SDK 和内置 SQLite。仓库内包含可直接安装的构建产物。
 
 ```sh
 npm ci --ignore-scripts

@@ -1,6 +1,6 @@
 'use strict'
 
-// Only copy the packaged marketplace and its nine runtime files. Never copy a Codex profile.
+// Only copy the packaged marketplace and its ten runtime files. Never copy a Codex profile.
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')

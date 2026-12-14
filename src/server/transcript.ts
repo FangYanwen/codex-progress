@@ -394,5 +394,6 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.requestStartedAt = state.request.start
   const taskCurrent = !state.taskTurn || !turn || state.taskTurn === turn
   return { task: state.task, taskCurrent, overhead: state.overhead, metrics, revision: state.revision, settings, release: store.release(),
+    collection: settings.pets.enabled ? store.collection() : undefined,
     rejected: active?.rejected ? readings.rejectReason : undefined }
 }

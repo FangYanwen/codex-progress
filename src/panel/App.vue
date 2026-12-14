@@ -9,10 +9,15 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import { useProgress } from './bridge'
 import ProgressList from './components/ProgressList.vue'
 import SpeedMonitor from './components/SpeedMonitor.vue'
+import PetWorkshop from './components/PetWorkshop.vue'
+import PetHub from './components/PetHub.vue'
+import { provideWorkshop } from './pets/context'
 const { state, link, active, refresh, message, health, save, saving, diagnose, check, checking, open } = useProgress()
 const settings = computed(() => state.value?.settings ?? defaults)
 const tab = ref('概览')
 const clock = ref(Date.now())
+const w = provideWorkshop(state, clock, active, link, saving, save)
+const list = ref<InstanceType<typeof ProgressList>>()
 watch(() => active.value && link.value==='online', (running,_,cleanup) => {
   if (!running) return
   clock.value = Date.now()
@@ -45,7 +50,9 @@ function navigate(next: string) {
     </div>
     <p v-if="link==='unbound'" class="warning" role="alert">面板绑定已失效，请从会话右侧重新打开。</p>
     <template v-if="tab==='概览'">
-      <ProgressList :task="state.task" :settings="settings" :clock="clock"/>
+      <ProgressList ref="list" :task="state.task" :settings="settings" :clock="clock">
+        <PetWorkshop v-if="settings.pets?.enabled" @locate="list?.locate($event)"/>
+      </ProgressList>
       <SpeedMonitor :metrics="state.metrics" :rejected="state.rejected" :settings="settings" :task="state.task" :task-current="state.taskCurrent" :link="link" :clock="clock" @change="save"/>
       <TokenUsage v-if="settings.tokens" :metrics="state.metrics" @expand="navigate('统计')"/>
     </template>
@@ -58,6 +65,7 @@ function navigate(next: string) {
     </template>
     <SettingsPanel v-else :settings="settings" :snapshot="state" :health="health" :online="link==='online'"
       :saving="saving" :checking="checking" @change="save" @diagnose="diagnose" @check="check()" @open="open"/>
+    <PetHub v-if="settings.pets?.enabled&&w.page" :message="message" :snapshot="state" :clock="clock" @overview="navigate('概览')" @stats="navigate('统计')"/>
   </main>
   <section v-else class="splash" aria-live="polite">
     <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">

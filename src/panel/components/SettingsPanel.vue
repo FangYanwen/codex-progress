@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { defaults, version, type Settings, type Snapshot, type Health } from '../../shared/types'
 import { hasUpdate } from '../format'
 import Diagnostics from './Diagnostics.vue'
+import WorkshopSettings from './WorkshopSettings.vue'
 const props = defineProps<{ settings:Settings; snapshot:Snapshot; health?:Health; online:boolean; saving:boolean; checking:boolean }>()
 const emit = defineEmits<{change:[patch:Partial<Settings>]; diagnose:[]; check:[]; open:[url:string]}>()
 const groups = [
@@ -60,6 +61,7 @@ const pendingDays = ref<Settings['days']>()
       </div>
       <button class="plain" :disabled="saving" @click="pendingDays=undefined;emit('change',defaults)">恢复默认设置</button>
     </section>
+    <WorkshopSettings v-if="settings.pets"/>
     <Diagnostics :health="health" :snapshot="snapshot" :online="online" @diagnose="emit('diagnose')"/>
     <section>
       <header><h2>版本 v{{version}}</h2><button class="plain" :disabled="checking" @click="emit('check')">{{checking?'检查中…':'检查更新'}}</button></header>

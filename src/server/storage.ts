@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, basename } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
+import { emptyCollection, petDefaults, type PetPreferences, type PetCollection } from '../shared/pets'
 import { defaults, type Release, type Settings, type Usage, emptyMetrics, type Readings, type Snapshot } from '../shared/types'
 
 export interface State extends Snapshot {
@@ -43,6 +44,7 @@ export class Store {
       'CREATE INDEX IF NOT EXISTS panels_thread ON panels(thread,seen);' +
       'CREATE TABLE IF NOT EXISTS prefs (id INTEGER PRIMARY KEY, settings TEXT, release TEXT, checked INTEGER DEFAULT 0);' +
       'INSERT OR IGNORE INTO prefs(id) VALUES(1);' +
+      'CREATE TABLE IF NOT EXISTS pet_collection (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);' +
       'CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, last INTEGER NOT NULL);'
     )
     const now = Date.now()
@@ -58,14 +60,26 @@ export class Store {
     const row = this.db.prepare('SELECT settings FROM prefs WHERE id=1').get()
     // Only the MCP settings handler writes this row, after schema validation.
     // Keep the per-request hook process free of UI and validation libraries.
-    try { return { ...defaults, ...(row?.settings ? JSON.parse(String(row.settings)) : {}) } }
+    try {
+      const saved = row?.settings ? JSON.parse(String(row.settings)) : {}
+      return { ...defaults, ...saved, pets:{ ...petDefaults, ...saved.pets } }
+    }
     catch { return { ...defaults } }
   }
-  configure(patch: Partial<Settings>) {
+  collection(): PetCollection {
+    const row = this.db.prepare('SELECT data FROM pet_collection WHERE id=1').get()
+    return row ? JSON.parse(String(row.data)) : emptyCollection()
+  }
+  writeCollection(collection: PetCollection) {
+    this.db.prepare('INSERT INTO pet_collection VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data')
+      .run(JSON.stringify(collection))
+  }
+  configure(patch: Partial<Settings>, petPatch?: Partial<PetPreferences>) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const old = this.settings()
       const next = { ...old, ...patch }
+      if (petPatch) next.pets = { ...old.pets, ...petPatch }
       this.db.prepare('UPDATE prefs SET settings=? WHERE id=1').run(JSON.stringify(next))
       if (next.days < old.days) this.purge()
       this.db.exec('COMMIT')

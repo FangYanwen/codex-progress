@@ -1,4 +1,5 @@
 import { App } from '@modelcontextprotocol/ext-apps'
+import type { PetAction } from '../shared/pets'
 import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { defaults, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
 
@@ -30,16 +31,24 @@ export function useProgress() {
     if (reply.isError || !reply.structuredContent || bound !== ticket) throw Error()
     return reply.structuredContent
   }
-  async function save(patch: Partial<Settings>) {
+  async function save(patch: Partial<Settings> | undefined, pet?: PetAction) {
     if (saving.value) return
     saving.value = true
     message.value = ''
     try {
-      const data = await action('progress_settings',{patch})
-      if (state.value) state.value = { ...state.value, settings: data.settings as Settings }
+      const data = await action('progress_settings',pet ? {pet} : {patch})
+      if (state.value) {
+        const { settings, task, collection } = data as Partial<Snapshot>
+        const old = state.value
+        if (settings) state.value = { ...old, settings }
+        else if (collection) state.value = { ...old, collection }
+        else if (task && old.task?.id === task.id && old.task.startedAt === task.startedAt && old.task.updatedAt === task.updatedAt)
+          state.value = { ...old, task }
+      }
       theme()
       visibility(true)
-    } catch { message.value = '未能保存，检查连接后重试。' }
+      return true
+    } catch { message.value = pet ? '未能更新工坊，请检查任务状态和连接。' : '未能保存，检查连接后重试。' }
     finally { saving.value = false }
   }
   async function diagnose() {
@@ -100,7 +109,7 @@ export function useProgress() {
           ...(p.progress ?? { task:old.task, taskCurrent:old.taskCurrent, revision:old.revision }),
           ...(p.readings ?? { metrics:old.metrics, rejected:old.rejected }),
           settings:p.settings ?? old.settings,
-          ...(p.statistics ?? { overhead:old.overhead, release:old.release }),
+          ...(p.statistics ?? { overhead:old.overhead, release:old.release, collection:old.collection }),
         }
       } else if (!reply.unchanged || !old || !fingerprint) throw Error('missing snapshot')
       if (!reply.unchanged) fingerprint = reply.fingerprint

@@ -5,7 +5,7 @@ import StatusIcon from './StatusIcon.vue'
 import { durationOf, formatTime } from '../format'
 const props = defineProps<{ task?: Task; settings: Settings; clock: number }>()
 const expanded = ref(false)
-watch(() => props.task?.id, () => { expanded.value = false })
+watch(() => props.task?.startedAt, () => { expanded.value = false })
 function duration(s: Step) {
   return durationOf(s, props.clock)
 }
@@ -13,6 +13,18 @@ const longest = computed(() => steps.value.filter(s => s.status==='completed' &&
   .sort((a,b) => duration(b)!-duration(a)!)[0]?.id)
 const shown = computed(() => !props.settings.collapse || expanded.value ? steps.value : steps.value.filter(s => s.status!=='completed'))
 const list = ref<HTMLOListElement>()
+async function locate(id: string) {
+  if (!steps.value.some(s=>s.id===id)) return
+  if (!shown.value.some(s=>s.id===id)) expanded.value=true
+  await nextTick()
+  const row=list.value?.children[shown.value.findIndex(s=>s.id===id)]
+  const details=row?.querySelector('details')
+  if (!row || !details) return
+  details.open=true
+  details.querySelector('summary')?.focus({preventScroll:true})
+  row.scrollIntoView({block:'nearest'})
+}
+defineExpose({locate})
 const steps = computed(() => props.task?.steps ?? [])
 const done = computed(() => steps.value.filter(s => s.status==='completed').length)
 const percent = computed(() => Math.round(100 * done.value / (steps.value.length || 1)))
@@ -41,6 +53,9 @@ watch(() => [props.task?.id, current.value].join(':'), async () => {
         </div>
         <span>{{ percent }}%</span>
       </div>
+    </template>
+    <slot/>
+    <template v-if="steps.length">
       <button class="fold" v-if="settings.collapse && done" @click="expanded=!expanded">{{expanded?'收起':'展开'}}已完成的 {{done}} 步</button>
       <ol v-if="shown.length" ref="list">
         <li v-for="s in shown" :key="s.id" :class="s.status" :aria-current="s.status==='in_progress'?'step':undefined">

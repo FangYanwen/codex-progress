@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import SpeedChart from './SpeedChart.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 import type { Link } from '../bridge'
-import { runtimeState, requestTime } from '../runtimeStatus'
+import { panelStatus, requestTime } from '../runtimeStatus'
 import type { Metrics, Settings, Task, Snapshot, Sample } from '../../shared/types'
 import { ageText, hookHint, speedView } from '../speed'
 import { weighted, formatTime } from '../format'
@@ -63,9 +63,7 @@ const model = computed(() => props.metrics.model?.replace(/^gpt-/i,'GPT-').repla
 const tier = computed(() => ({
   priority:'优先模式', fast:'快速模式', standard:'标准模式', ultrafast:'极速模式', flex:'弹性模式'
 } as Record<string,string>)[props.metrics.tier ?? ''])
-const status = computed(() => runtimeState(props.link, props.metrics, props.taskCurrent === false ? undefined : props.task,
-  props.clock, props.settings.metric !== 'request' &&
-    (!props.metrics.answer || !!props.metrics.answerPrevious || fallback.value || !!view.value.bodyOld)))
+const status = computed(() => panelStatus(props.link,props,props.clock,view.value))
 const amount = (v: number) => v.toLocaleString('zh-CN')
 const seconds = (ms: number) => (ms/1000).toFixed(3)
 const rate = (s?: {speed:number}) => s ? s.speed.toFixed(1)+' token/s' : '--'

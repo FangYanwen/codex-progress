@@ -1,0 +1,141 @@
+.cp-station,
+.cp-painting,
+.cp-atmos,
+.cp-lighting,
+.cp-motes {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.cp-station {
+  isolation: isolate;
+  background: #394367;
+}
+.cp-painting {
+  background-size: 100% 300%;
+  inset: -1% 0;
+  height: 102%;
+  background-repeat: no-repeat;
+}
+.cp-lighting {
+  background: linear-gradient(#171b3940, transparent 32%, transparent 78%, #190e2830);
+}
+[data-light='dawn'] .cp-lighting {
+  background: linear-gradient(110deg, #fff5cc56, #ffe9a905, #ffd1cc26);
+}
+[data-light='dusk'] .cp-lighting {
+  background: linear-gradient(130deg, #fb625b55, #e3812826, #3f0e5340);
+}
+[data-light='night'] .cp-lighting {
+  background:
+    radial-gradient(ellipse 105px 90px at 36% 83%, #ffe79830, #28195238 78%, #0e12405e),
+    linear-gradient(#13215142, transparent);
+}
+.cp-motes i {
+  display: block;
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #fff9cb;
+  box-shadow:
+    0 0 4px 1px #ffd16b,
+    0 0 9px 2px #fffa77a1;
+  animation: cp-mote 5s infinite ease-in-out;
+}
+[data-station='ocean'] .cp-motes i,
+[data-station='cyber'] .cp-motes i {
+  background: #cbfffe;
+  box-shadow: 0 0 5px 1.5px #6ad7ff;
+}
+[data-station='forest'] .cp-motes i {
+  box-shadow:
+    0 0 4px 2px #e7f985,
+    0 0 8px 3px #b4ea70a1;
+}
+.cp-brass {
+  animation: cp-rotate 26s linear infinite;
+}
+.cp-cloud {
+  animation: cp-cloud 19s ease-in-out alternate infinite;
+}
+.cp-leaf {
+  transform-origin: 209px 9px;
+  animation: cp-leaf 8s ease-in-out infinite;
+}
+@keyframes cp-cloud {
+  from {
+    transform: translateX(-15px);
+  }
+  to {
+    transform: translateX(72px);
+  }
+}
+@keyframes cp-leaf {
+  0%,
+  7%,
+  91%,
+  100% {
+    opacity: 0;
+  }
+  18%,
+  73% {
+    opacity: 0.88;
+  }
+  36% {
+    transform: translate(-18px, 19px) rotate(-36deg);
+  }
+  68% {
+    transform: translate(16px, 43px) rotate(72deg);
+  }
+  100% {
+    transform: translate(-8px, 84px) rotate(119deg);
+  }
+}
+.cp-steam {
+  opacity: 0.3;
+  animation: cp-rise 4s ease-in infinite;
+}
+.cp-twinkle {
+  animation: cp-light 2.7s ease-in-out infinite alternate;
+}
+.cp-jelly {
+  animation: cp-float 5s ease-in-out infinite;
+}
+.cp-circuit {
+  stroke-dasharray: 33 129;
+  animation: cp-dash 5s linear infinite;
+}
+.cp-shaft {
+  animation: cp-light 9s ease-in-out infinite alternate;
+}
+@keyframes cp-light {
+  20% {
+    opacity: 0.05;
+  }
+  85% {
+    opacity: 0.42;
+  }
+}
+@keyframes cp-dash {
+  to {
+    stroke-dashoffset: -162;
+  }
+}
+@keyframes cp-mote {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  36%,
+  59% {
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate(var(--trail), -25px);
+  }
+}

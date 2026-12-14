@@ -1,0 +1,174 @@
+.cp-piece {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: block;
+  --built: 100%;
+}
+.cp-piece[data-phase='1'] {
+  --built: 23%;
+}
+.cp-piece[data-phase='2'] {
+  --built: 50%;
+}
+.cp-piece[data-phase='3'] {
+  --built: 75%;
+}
+.cp-piece[data-phase='4'] {
+  --built: 91%;
+}
+.cp-piece-floor {
+  position: absolute;
+  inset: 87% 0 -7%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #23142c80, transparent 70%);
+}
+.cp-object,
+.cp-detail {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  background-size: 300% 200%;
+  background-repeat: no-repeat;
+}
+.cp-object.cp-guide {
+  filter: grayscale(1) brightness(2);
+  opacity: 0.54;
+}
+.cp-assembly {
+  clip-path: inset(calc(100% - var(--built)) 0 0);
+  transition: clip-path 0.55s ease-out;
+}
+.cp-weld {
+  position: absolute;
+  bottom: var(--built);
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  border-radius: 2px;
+  background: #ffedb6;
+  box-shadow: 0 0 6px #ffda42;
+}
+.cp-blueprint {
+  display: block;
+  position: absolute;
+  inset: 14% 5% 7%;
+  transform: rotate(-10deg);
+  background: #316eac;
+  background-image:
+    linear-gradient(#fff3 1px, transparent 1px), linear-gradient(90deg, #fff3 1px, transparent 1px);
+  background-size: 8px 8px;
+  border: 1px solid #f3f5ff;
+  box-shadow: 0 2px 3px #271b4540;
+  border-radius: 3px;
+}
+.cp-blueprint .cp-object {
+  filter: grayscale(1) brightness(1.9);
+  opacity: 0.8;
+  inset: 5%;
+  width: 90%;
+  height: 90%;
+}
+.cp-piece[data-piece='dragon'] .cp-assembly {
+  animation: cp-ride 3.3s ease-in-out infinite;
+}
+.cp-wind {
+  animation: cp-rotate 5s linear infinite;
+}
+.cp-puff {
+  animation: cp-rise 2.6s infinite ease-out;
+}
+.cp-piece[data-piece='rabbit'] .cp-assembly {
+  animation: cp-flare 3s ease-out infinite alternate;
+}
+.cp-piece[data-piece='robotCat'] .cp-assembly {
+  animation: cp-float 2s infinite ease-in-out;
+}
+.cp-salute {
+  animation: cp-light 1s infinite alternate;
+}
+.cp-piece[data-phase='5']:not(.cp-static) .cp-glint {
+  animation-delay: 0.27s;
+}
+.cp-glint {
+  animation: cp-spark 2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cp-prop {
+  transform-origin: 84px 91px;
+}
+.cp-held {
+  transform-origin: 87px 89px;
+}
+.cp-prop[data-tool='wait'] {
+  animation: cp-sip 7s infinite ease-in-out;
+}
+.cp-prop[data-tool='data'],
+.cp-prop[data-tool='api'] {
+  animation: cp-float 2.6s ease-in-out infinite;
+}
+.cp-prop[data-upgrade='star'] {
+  filter: drop-shadow(0 0 2px #ffd971);
+}
+.cp-cursor {
+  animation: cp-cursor 0.65s steps(2, end) infinite;
+}
+.cp-tick {
+  stroke-dasharray: 22;
+  animation: cp-inspect 3s infinite ease-out;
+}
+@keyframes cp-ride {
+  0%,
+  100% {
+    transform: translateX(-6%);
+  }
+  64% {
+    transform: translateX(6%);
+  }
+}
+@keyframes cp-flare {
+  100% {
+    filter: drop-shadow(0 0 4px #ffd05c);
+  }
+}
+@keyframes cp-inspect {
+  0%,
+  12% {
+    stroke-dashoffset: 22;
+  }
+  68%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes cp-sip {
+  20%,
+  39% {
+    transform: translate(-10px, -9px) rotate(-15deg);
+  }
+  0%,
+  60% {
+    transform: translate(0);
+  }
+}
+@keyframes cp-cursor {
+  50% {
+    opacity: 0.12;
+  }
+}
+@keyframes cp-spark {
+  0%,
+  85%,
+  100% {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+  36% {
+    transform: scale(1) rotate(35deg);
+    opacity: 1;
+  }
+}

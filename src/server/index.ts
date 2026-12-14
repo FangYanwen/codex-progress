@@ -10,7 +10,8 @@ import { Store, safeId } from './storage'
 import { syncSchema, syncTask, taskStatus } from './progress'
 import { defaults, version, type PanelReply, type Snapshot, type SnapshotParts } from '../shared/types'
 import { recordCost } from './overhead'
-import { options } from './settings'
+import { options, petCommand } from './settings'
+import { petAction } from './pets'
 import { checkRelease } from './updates'
 import { diagnose } from './diagnostics'
 import { snapshot } from './transcript'
@@ -113,7 +114,7 @@ function panelReply(data: Snapshot, since?: string): PanelReply {
     progress: {task:data.task, taskCurrent:data.taskCurrent, revision:data.revision},
     readings: {metrics:data.metrics,rejected:data.rejected},
     settings: data.settings ?? defaults,
-    statistics: {overhead:data.overhead, release:data.release},
+    statistics: {overhead:data.overhead, release:data.release, collection:data.collection},
   }
   const hashes = sections.map(k => createHash('sha256').update(version).update(JSON.stringify(parts[k])).digest('hex').slice(0,16))
   const fingerprint = hashes.join('.')
@@ -157,9 +158,13 @@ function bound(ticket: string, meta: Meta) {
 }
 server.registerTool('progress_settings', {
   title:'保存面板偏好', _meta: appOnly, annotations:{ ...readOnly, readOnlyHint:false },
-  inputSchema: { ...panelInput, patch: options.partial() },
-}, ({ticket,patch},extra) => bound(ticket,extra._meta)
-    ? result({ settings: store().configure(patch) }) : failure(NO_THREAD))
+  inputSchema: { ...panelInput, patch: options.partial().optional(), pet: petCommand.optional() },
+}, ({ticket,patch,pet},extra) => {
+  const thread = bound(ticket,extra._meta)
+  if (!thread) return failure(NO_THREAD)
+  if (pet && !patch) return result(petAction(store(),thread,pet))
+  return patch && !pet ? result({ settings:store().configure(patch) }) : failure('请选择一项操作。')
+})
 server.registerTool('progress_diagnostics', {
   title:'检查插件状态', _meta: appOnly, annotations:readOnly, inputSchema: panelInput,
 }, ({ticket},extra) => {
