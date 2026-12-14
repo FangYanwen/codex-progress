@@ -55,7 +55,7 @@ registerAppResource(server, '任务进度与速度', uri, {
 
 const openConfig = {
   title: '任务进度与速度',
-  description: '仅在首次 shouldOpen 或用户要求时打开进度面板。',
+  description: '首次 shouldOpen 或用户要求时打开。',
   inputSchema: {}, annotations: readOnly,
   _meta: { ui: { resourceUri: uri, visibility: ['app', 'model'] as ('app'|'model')[] }, 'openai/ui': entrypoint },
 }
@@ -65,13 +65,13 @@ registerAppTool(server, 'progress_open', openConfig, async (_args, extra) => {
   const s = store()
   s.change(thread, state => { state.attempted = true })
   const ticket = s.issue(thread)
-  return { content: [{ type: 'text' as const, text: '已请求打开。' }],
+  return { content: [{ type: 'text' as const, text: '已请求' }],
     _meta: { ticket } }
 })
 
 server.registerTool('progress_sync', {
   title: '更新任务进度', inputSchema: syncSchema,
-  description: '首次 start + steps，之后仅传 taskId 和 changes。改清单用 update + steps。受阻或失败须给 reason。',
+  description: 'start+steps 初始化，changes 增量，update+steps 改清单。受阻或失败须给 reason。',
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
 }, (input, extra) => {
   const thread = threadOf(extra._meta)
@@ -84,7 +84,7 @@ server.registerTool('progress_sync', {
 })
 
 server.registerTool('progress_status', {
-  title: '确认进度面板可见性', description: '查询面板可见性和任务计数。',
+  title: '确认进度面板可见性', description: '查可见性与进度。',
   inputSchema: { waitMs: z.number().int().min(0).max(3000).optional() }, annotations: readOnly,
 }, async ({waitMs}, extra) => {
   const thread = threadOf(extra._meta)

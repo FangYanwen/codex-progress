@@ -8,6 +8,10 @@ import { stopTask } from './lifecycle'
 interface AnswerWindow { start: number; end: number; turn: string; kind: BodyKind; counted: boolean }
 interface Cursor extends Readings {
   rates: number[]
+  rejected: number
+  firstUsageAt?: number
+  recentUsage: number[]
+  gapAt?: number
   since: number; days: number; seen: Set<string>; usage?: Usage; sum?: Usage; requests?: number
   filter: boolean; groupAt: number
   file: string; pos: number; tail: Buffer; skip: boolean; verified: boolean
@@ -26,6 +30,10 @@ function switchGroup(c: Cursor, model: string | undefined, tier: string | undefi
   if (c.group && (c.model !== undefined || c.tier !== undefined || c.answer)) {
     c.groupAt = at
     c.rates = []
+    c.rejected = 0
+    c.firstUsageAt = undefined
+    c.recentUsage = []
+    c.gapAt = undefined
     c.bodies = []
     c.answer = c.rejectedAt = c.rejectReason = undefined
   }
@@ -45,10 +53,12 @@ function recordBody(c: Cursor, body: Sample, kind: BodyKind) {
   if (c.filter && (body.durationMs < minBodyMs ||
       (body.durationMs < 2000 && median !== undefined && body.speed > 2.5 * median))) {
     c.rejectReason = body.durationMs < minBodyMs ? 'short' : 'burst'
+    c.rejected++
     c.rejectedAt = body.at
     return
   }
   c.rates = [...c.rates, body.speed].slice(-5)
+  c.rejected = 0
   c.answer = { ...body, turn: c.turn, kind, screened: c.filter ? true : undefined, model: c.model, tier: c.tier }
   c.bodies = [...(c.bodies ?? []), c.answer].slice(-29)
   c.rejectReason = undefined
@@ -130,6 +140,10 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
       c.seen.add(p.response_id)
       c.requests = c.seen.size
       c.sum = addUsage(c.sum, usage)
+      if (usage.output_tokens) {
+        c.firstUsageAt ??= at
+        c.recentUsage = [...c.recentUsage, at].slice(-2)
+      }
     }
     if (totals) c.usage = totals
     else if (usage && p.response_id) c.usage = undefined
@@ -147,6 +161,10 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
     }
     case 'task_started':
       c.rates = []
+      c.rejected = 0
+      c.firstUsageAt = undefined
+      c.recentUsage = []
+      c.gapAt = undefined
       c.usage = c.sum = c.requests = undefined
       c.seen.clear()
       c.startedAt = at
@@ -208,7 +226,7 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
 }
 
 function cursor(file: string, settings: Settings, hint?: string): Cursor {
-  return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [] }
+  return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [], rejected: 0, recentUsage: [] }
 }
 function advance(thread: string, settings: Settings, hint?: string) {
   let c = cursors.get(thread)
@@ -284,6 +302,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
   let state = store.read(thread)
   const settings = store.settings()
   let groupAt = 0
+  let active: Cursor | undefined
   const metrics = state.metrics
   metrics.usage = state.hookUsage
   metrics.requests = state.hookRequests || undefined
@@ -306,6 +325,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
       }
       if (!state.turn || state.turn === c.turn || state.stopped || (c.startedAt ?? 0) > (state.hooksAt ?? 0)) {
         turn = c.turn ?? state.turn
+        if (turn && turn === c.turn) active = c
         metrics.model = c.model ?? metrics.model
         metrics.tier = c.tier
         const same = state.turn === c.turn
@@ -314,7 +334,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
         metrics.requests = c.requests ?? (same ? state.hookRequests || undefined : undefined)
         metrics.partial = !c.usage && !!metrics.usage
         metrics.outputTokens = metrics.usage?.output_tokens ?? c.output ?? (same ? metrics.outputTokens : undefined)
-        if (c.ended) metrics.measuring = false
+        if (!same || c.ended) metrics.measuring = false
       }
       // Persist termination when Hooks are unavailable, even if the panel reopens in a later turn.
       const task = state.task
@@ -333,6 +353,29 @@ export function snapshot(store: Store, thread: string): Snapshot {
   }
   const { answer, delay } = readings
   metrics.history = metrics.history.filter(s => s.at >= Math.max(groupAt,readings.groupAt ?? 0))
+  if (active?.startedAt) {
+    const startedAt = Math.max(active.startedAt, active.groupAt)
+    const sameTurn = state.turn === active.turn
+    const request = metrics.history.at(-1)
+    const requestCurrent = sameTurn && !!request && request.at >= startedAt
+    const lastHookAt = sameTurn ? state.hooksAt : undefined
+    // A transcript entry may arrive before PostModelRequest. Allow five seconds for it.
+    // After a successful pair, require two later usage records to signal a gap.
+    // Faster requests must not keep restarting the grace period during a gap.
+    const beforeLast = active.recentUsage.at(-2)
+    if (!requestCurrent || beforeLast == null || beforeLast <= request.at + 1000) {
+      active.gapAt = undefined
+    } else if (!active.gapAt || active.gapAt <= request.at + 1000) {
+      active.gapAt = beforeLast
+    }
+    const missingSince = requestCurrent ? active.gapAt : active.firstUsageAt
+    const missing = missingSince != null && Date.now()-missingSince >= 5000
+    metrics.timing = {
+      startedAt, ended: !!active.ended, bodyCurrent: !!answer && answer.turn === turn && answer.at >= startedAt,
+      requestCurrent, rejected: active.rejected, lastHookAt, missing,
+    }
+    if (missing) metrics.measuring = false
+  }
   if (answer && !(answer.model && metrics.model && answer.model !== metrics.model)) {
     metrics.model ??= answer.model
     metrics.tier ??= answer.tier
@@ -348,5 +391,5 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.ttftPrevious = metrics.reading !== 'ready' || delay.turn !== turn
   }
   return { task: state.task, metrics, revision: state.revision, settings, release: store.release(),
-    rejected: readings.rejectReason }
+    rejected: active?.rejected ? readings.rejectReason : undefined }
 }

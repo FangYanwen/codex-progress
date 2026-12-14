@@ -4,7 +4,7 @@
 
 在 Codex Desktop 的会话右侧看任务进度、卡在哪一步，以及回答输出有多快。支持 Windows 和 macOS，使用本地 MCP Server 和 SQLite，不需要单独的 API Key。
 
-**v1.1.0** 支持正文加权测速、三种同口径趋势图、独立步骤计时、本轮 Token 明细、状态自检、本地设置、GitHub 更新检测和紧凑布局。
+**v1.1.1** 在正文长时间没有更新或连续略过异常片段时，临时显示最近的有效请求均速。面板标明读数时间、略过原因和 Hooks 计时异常。保留加权测速、三种趋势图、步骤计时、Token 明细、自检、设置、更新检测和紧凑布局。
 
 ## 让 AI 帮你安装
 
@@ -20,8 +20,8 @@
 
 | 系统 | 下载安装包后完整解压 | 卸载 |
 | --- | --- | --- |
-| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.1.0/codex-progress-1.1.0-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
-| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.1.0/codex-progress-1.1.0-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
+| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.1.1/codex-progress-1.1.1-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
+| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.1.1/codex-progress-1.1.1-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
 
 可在 [Releases](https://github.com/FangYanwen/codex-progress/releases/latest) 获取对应 ZIP 和 SHA-256 校验文件。双击启动请使用上表的系统专用安装包。通过 **Code → Download ZIP** 或 Git 获取源码时，Mac 启动脚本可能没有执行权限，请在仓库根目录运行以下命令。
 
@@ -61,7 +61,12 @@ node scripts/share/setup.cjs menu
 
 面板可见时默认每秒读取一次本地快照（可选 2 或 3 秒），随消息和请求记录分段刷新。生成长段文字时，速度会在该段记录写入后更新。新一轮开始或会话记录暂不可读时，这两项各自保留当前会话保留期内的有效值，并标注「上次」。不会借用其他对话的记录。
 
-新会话首次采样前显示「采集中」。只有请求数据时，主数字标明「暂显请求均速」，收到正文样本后自动切换。未信任请求 Hooks 时，仍可从匹配的会话记录读取正文均速与首 token 延迟。
+### 怎样看懂速度变化
+
+- 首次采样前显示「采集中」。仅有请求样本时显示「暂显请求均速」，过往读数附带时间。请求耗时包含等待时间。
+- 有历史正文时，正在执行的这一轮超过 30 秒没有新正文，或连续略过两段异常正文，面板会查找本轮最近 30 秒内完成的后续有效请求。找到后主数字和趋势图一起临时切换。收到有效正文后自动切回。没有近期请求时保留正文读数和采样时间。
+- 手动选择「最近请求均速」后不会自动切回。临时切换不修改偏好，不把请求速度混入正文历史。
+- 本轮已有输出记录，等待 5 秒仍没有有效请求计时，或已有成功计时后又连续缺少两次计时，面板提示「计时待检查」。请查看 **Codex 设置 → Hooks** 的授权和运行状态。该提示只说明缺少计时数据。有效计时恢复后提示自动消失，正文和首 Token 延迟仍可从本地记录独立读取。
 
 从 v1.0.2 起，短于 750 ms 的正文片段不单独测速。当本轮已有至少 3 个有效样本时，若新片段不足 2 秒且速度超过最近最多 5 个有效样本中位数的 2.5 倍，也沿用上次有效值。这样可以减少消息集中到达时的虚高读数。阈值是估算策略，可能略过真正很快的短句。请求均速、趋势图和首 token 延迟独立计算。
 
@@ -102,6 +107,17 @@ node scripts/share/setup.cjs menu
 | 1.1.0 | 142 | 20 | 5 | 167 | 190 | 439 |
 
 按相同编码计算，交互文本减少 19.3%，主要来自取消例行状态查询和缩短打开回执。Skill 文件和工具定义单列，不计入交互合计。工具定义只统计三个模型可见工具的名称、说明和输入结构。没有假定每次都会加载 Skill，也没有把省去的聊天清单计入节省量。
+
+### v1.1.1 同任务复测
+
+用相同四步骤、三次增量同步（含初始化）和一次打开请求，运行两版打包的 MCP 服务。使用 `o200k_base` 分别计算参数和实际文本回执。用于验收的额外状态查询不计入常规使用。
+
+| 版本 | 同步参数 | 同步回执 | 打开面板 | 交互文本合计 | Skill 文件 | 模型可见工具定义 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.1.0 | 142 | 20 | 5 | 167 | 190 | 439 |
+| 1.1.1 | 142 | 20 | 3 | 165 | 158 | 427 |
+
+此次交互文本减少 2 Token（约 1.2%）。Skill 和工具定义按完整文本单列，实际加载与缓存由客户端决定。测速切换和异常提示都在本机计算，不需要新增模型调用。
 
 ## 本地数据和兼容性
 

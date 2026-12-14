@@ -12,7 +12,7 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.1.0'
+export const version = '1.1.1'
 export const defaults = {
   autoOpen: true, timers: true, collapse: false, animation: true,
   metric: 'average' as 'average'|'latest'|'request', window: 5 as 3|5|10,
@@ -40,7 +40,17 @@ export interface Readings {
   rejectedAt?: number
   delay?: { turn: string; at: number; ms: number; kind: DelayKind }
 }
+export interface Timing {
+  startedAt: number
+  ended: boolean
+  bodyCurrent: boolean
+  requestCurrent: boolean
+  rejected: number
+  lastHookAt?: number
+  missing: boolean
+}
 export interface Metrics {
+  timing?: Timing
   model?: string
   tier?: string
   usage?: Usage

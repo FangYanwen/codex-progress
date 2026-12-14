@@ -38,13 +38,13 @@ function navigate(next: string) {
     </div>
     <template v-if="tab==='概览'">
       <ProgressList :task="state.task" :settings="settings" :clock="clock"/>
-      <SpeedMonitor :metrics="state.metrics" :settings="settings" :task="state.task" :online="link==='online'" :clock="clock" @change="save"/>
+      <SpeedMonitor :metrics="state.metrics" :rejected="state.rejected" :settings="settings" :task="state.task" :online="link==='online'" :clock="clock" @change="save"/>
       <TokenUsage v-if="settings.tokens" :metrics="state.metrics" @expand="navigate('统计')"/>
     </template>
     <template v-else-if="tab==='统计'">
       <TokenUsage v-if="settings.tokens" :metrics="state.metrics" detailed/>
       <p v-else class="helper">已隐藏 Token 用量，可在设置中开启。</p>
-      <SpeedMonitor :metrics="state.metrics" :settings="settings" :task="state.task" :online="link==='online'" :clock="clock" @change="save"/>
+      <SpeedMonitor :metrics="state.metrics" :rejected="state.rejected" :settings="settings" :task="state.task" :online="link==='online'" :clock="clock" @change="save"/>
     </template>
     <SettingsPanel v-else :settings="settings" :snapshot="state" :health="health" :online="link==='online'"
       :saving="saving" :checking="checking" @change="save" @diagnose="diagnose" @check="check()" @open="open"/>

@@ -1,3 +1,10 @@
+.speed-reason,.hook-warning { font-size:12px; line-height:18px; margin-top:5px; overflow-wrap:anywhere }
+.speed-reason { color:var(--secondary) }
+.hook-warning,.live.caution { color:light-dark(#8e5006,#ffc47c); background:color-mix(in srgb,var(--amber) 10%,transparent) }
+.live.caution::before { background:var(--amber) }
+.hook-warning { padding:7px 9px; border-radius:8px }
+.speed dt { flex-wrap:wrap; row-gap:3px }
+.speed dd { flex:none; max-width:50% }
 * { box-sizing:border-box }
 :root {
   color-scheme:light dark;

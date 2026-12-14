@@ -1,31 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SpeedChart from './SpeedChart.vue'
-import type { Metrics, Settings, Task } from '../../shared/types'
+import type { Metrics, Settings, Task, Snapshot } from '../../shared/types'
+import { ageText, hookHint, speedView } from '../speed'
 import { weighted, formatTime } from '../format'
-const props = defineProps<{ metrics: Metrics; task?: Task; online: boolean; settings: Settings; clock: number }>()
+const props = defineProps<{ metrics: Metrics; task?: Task; online: boolean; settings: Settings; clock: number; rejected?: Snapshot['rejected'] }>()
 const emit = defineEmits<{change:[patch: Partial<Settings>]}>()
 const elapsed = computed(() => props.task ? formatTime((props.task.endedAt ?? props.clock)-props.task.startedAt) : '--')
 const latest = computed(() => props.metrics.history.at(-1))
 const labels = { average:'近期正文均速', latest:'最新正文速度', request:'最近请求均速' }
 const bodies = computed(() => props.metrics.bodies ?? (props.metrics.answer ? [props.metrics.answer] : []))
-const fallback = computed(() => props.settings.metric !== 'request' && !bodies.value.length && !!latest.value)
-const mode = computed(() => fallback.value ? 'request' : props.settings.metric)
+const view = computed(() => speedView(props.metrics,props.settings.metric,props.clock,props.rejected,props.online))
+const fallback = computed(() => view.value.fallback)
+const mode = computed(() => view.value.mode)
+const warning = computed(() => props.online && hookHint(props.metrics))
 const samples = computed(() => mode.value === 'request' ? props.metrics.history.slice(-20) :
   mode.value === 'average' ? weighted(bodies.value,props.settings.window) : bodies.value.slice(-20))
 const last = computed(() => samples.value.at(-1))
 const caption = computed(() => {
   if (!last.value) return mode.value === 'request' ? '等待请求样本' : '等待有效正文'
-  const age = Math.max(0, Math.floor((props.clock-last.value.at)/1000))
-  const ago = age < 5 ? '刚刚' : age < 60 ? age+' 秒前' : age < 3600 ? Math.floor(age/60)+' 分钟前' :
-    new Date(last.value.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
-  const notes = [ago]
-  if (fallback.value) notes.unshift('暂显请求均速')
-  else if (mode.value==='request') notes.unshift('含等待时间')
+  const notes = [ageText(last.value.at,props.clock)]
+  if (mode.value==='request') notes.unshift(view.value.requestOld ? '上次请求 · 含等待时间' : '含等待时间')
   else {
     if (mode.value==='average') notes.unshift(Math.min(bodies.value.length,props.settings.window)+' / '+props.settings.window+' 个样本')
     else notes.unshift(props.metrics.answerKind==='progress'?'进度消息':'回答正文')
-    notes.unshift(props.metrics.answerPrevious?'上次 · 估算':'估算')
+    notes.unshift(view.value.bodyOld?'上次 · 估算':'估算')
   }
   return notes.join(' · ')
 })
@@ -48,6 +47,7 @@ const tier = computed(() => ({
 } as Record<string,string>)[props.metrics.tier ?? ''])
 const label = computed(() => {
   if (!props.online) return '已离线'
+  if (warning.value) return '计时待检查'
   if (props.metrics.measuring) return '请求中'
   if (props.metrics.hooksSeen || props.metrics.reading==='ready') return '监测中'
   return props.metrics.reading==='pending' ? '读取中' : '等待数据'
@@ -57,9 +57,11 @@ interface MetricRow {
   note?: string; placeholder?: string
 }
 const rows = computed<MetricRow[]>(() => [
-  { name: '最新正文速度', value: props.metrics.answer?.speed.toFixed(1), unit:'token/s', note: props.metrics.answerPrevious ? '上次' : undefined,
+  { name: '最新正文速度', value: props.metrics.answer?.speed.toFixed(1), unit:'token/s',
+    note: view.value.bodyOld && props.metrics.answer ? ageText(props.metrics.answer.at, props.clock) : undefined,
     icon:'M1 12 6 7l3 2 6-6M10 3h5v5', hint:'最近有效进度消息或最终回答的正文输出均速，按片段估算' },
   { name: '最近请求均速', value: latest.value?.speed.toFixed(1), unit: 'token/s',
+    note: view.value.requestOld && latest.value ? ageText(latest.value.at,props.clock) : undefined,
     icon: 'M1 8h3l2-5 3.5 10L12 7l1 1h2', hint: '最近一次成功模型请求的全部输出量除以请求耗时，包含等待时间' },
   { name: '首 Token 延迟', ...delay.value, placeholder: '采集中',
     unit: 's', icon:'M9.3 1.2 2.8 9h4.3l-.4 5.8L13.2 7H9z' },
@@ -71,7 +73,7 @@ const rows = computed<MetricRow[]>(() => [
   <section class="speed" aria-labelledby="speed-title">
     <header>
       <h2 id="speed-title">输出速度</h2>
-      <span class="live" :class="{ muted: !online || (!metrics.hooksSeen && metrics.reading!=='ready') }">{{ label }}</span>
+      <span class="live" :class="{ muted: !online || (!metrics.hooksSeen && metrics.reading!=='ready'), caution:warning }">{{ label }}</span>
     </header>
     <div class="reading">
       <strong v-if="last">{{last.speed.toFixed(1)}}</strong><strong v-else class="collecting">采集中</strong>
@@ -82,6 +84,8 @@ const rows = computed<MetricRow[]>(() => [
       </select>
     </div>
     <p class="caption">{{caption}}</p>
+    <p v-if="view.reason" class="speed-reason">{{view.reason}}</p>
+    <p v-if="warning" class="hook-warning" role="status">{{warning}}</p>
     <SpeedChart :key="mode" :samples="samples" :label="labels[mode]" :compact="settings.compact"/>
     <dl>
       <div v-for="row in rows" :key="row.name" :title="row.hint">
@@ -97,7 +101,7 @@ const rows = computed<MetricRow[]>(() => [
       </svg>
       <span>{{ model }}</span><small v-if="tier">{{ tier }}</small>
     </footer>
-    <p v-if="!metrics.hooksSeen" class="helper">尚未收到请求计时数据，可在插件设置中自检。</p>
+    <p v-if="online && !warning && !metrics.hooksSeen && !metrics.timing" class="helper">尚未收到请求计时数据，可在插件设置中自检。</p>
     <p v-if="metrics.reading==='unavailable'" class="helper">暂时无法读取会话记录，保留已有数值并自动重试。</p>
   </section>
 </template>
