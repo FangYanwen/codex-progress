@@ -1,6 +1,6 @@
 {
   "name": "codex-progress-workspace",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "本地 Codex 任务进度和回答速度面板",

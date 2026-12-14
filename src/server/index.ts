@@ -15,7 +15,7 @@ const icons = (['light', 'dark'] as const).map(theme => ({
   src: 'data:image/svg+xml;base64,' + readFileSync(join(__dirname, '../assets', theme === 'dark' ? 'icon-dark.svg' : 'icon.svg')).toString('base64'),
   mimeType: 'image/svg+xml', theme, sizes: ['any'],
 }))
-const server = new McpServer({ name: 'codex-progress', version: '1.0.1', title: '任务进度与速度', icons })
+const server = new McpServer({ name: 'codex-progress', version: '1.0.2', title: '任务进度与速度', icons })
 const presentation = { availableDisplayModes: ['fullscreen'], preferredDisplayMode: 'fullscreen' } satisfies OpenAIUiResourceMetadata
 const entrypoint = { entrypoints: [{ type: 'thread' }], preferredModelDisplayMode: 'fullscreen' } satisfies OpenAIUiToolMetadata
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
@@ -51,7 +51,7 @@ registerAppResource(server, '任务进度与速度', uri, {
 
 const openConfig = {
   title: '任务进度与速度',
-  description: '打开当前会话的右侧任务进度与速度面板。仅在 progress_sync 返回 shouldOpen 或用户明确要求时调用一次，之后用 progress_status 确认可见性。',
+  description: '仅在首次 shouldOpen 或用户要求时打开进度面板。',
   inputSchema: {}, annotations: readOnly,
   _meta: { ui: { resourceUri: uri, visibility: ['app', 'model'] as ('app'|'model')[] }, 'openai/ui': entrypoint },
 }
@@ -61,23 +61,26 @@ registerAppTool(server, 'progress_open', openConfig, async (_args, extra) => {
   const s = store()
   s.change(thread, state => { state.attempted = true })
   const ticket = s.issue(thread)
-  return { content: [{ type: 'text' as const, text: '已请求显示任务进度。使用 progress_status 确认面板是否可见。' }],
+  return { content: [{ type: 'text' as const, text: '请用 progress_status 确认可见。' }],
     _meta: { ticket } }
 })
 
 server.registerTool('progress_sync', {
   title: '更新任务进度', inputSchema: syncSchema,
-  description: '仅记录当前对话的实际工作步骤。首次用 start，任务进展、受阻、范围或结束变化时用 update 发送完整清单，保持 taskId 和步骤 id 不变。返回 visible 和 shouldOpen。',
+  description: '首次 start + steps，之后仅传 taskId 和 changes。改清单用 update + steps。受阻或失败须给 reason。',
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
 }, (input, extra) => {
   const thread = threadOf(extra._meta)
   if (!thread) return failure(NO_THREAD)
   const s = store()
-  return result(taskStatus(s, thread, syncTask(s, thread, turnOf(extra._meta), input)))
+  const status = taskStatus(s, thread, syncTask(s, thread, turnOf(extra._meta), input))
+  return result(input.action === 'start'
+    ? { visible: status.visible, shouldOpen: status.shouldOpen }
+    : { visible: status.visible })
 })
 
 server.registerTool('progress_status', {
-  title: '确认进度面板可见性', description: '返回当前会话是否收到面板的可见心跳。打开后可短暂等待一次，visible 为 false 时在聊天中展示完整清单。',
+  title: '确认进度面板可见性', description: '查询面板可见性和任务计数。',
   inputSchema: { waitMs: z.number().int().min(0).max(3000).optional() }, annotations: readOnly,
 }, async ({waitMs}, extra) => {
   const thread = threadOf(extra._meta)

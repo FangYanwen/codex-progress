@@ -9,7 +9,7 @@ const pluginDir = 'plugins/codex-progress'
 const payloadRoot = path.basename(__dirname) === 'share' && path.basename(path.dirname(__dirname)) === 'scripts'
   ? path.resolve(__dirname, '../..') : __dirname
 const files = ['plugin.json','mcp.json','assets/icon.svg','assets/icon-dark.svg','assets/logo.png',
-  'hooks/hooks.json','dist/server.cjs','dist/hooks.cjs','dist/panel.html']
+  'hooks/hooks.json','dist/server.cjs','dist/hooks.cjs','dist/panel.html','skills/task-progress/SKILL.md']
 const paths = [marketFile, ...files.map(f => pluginDir + '/' + f)]
 const marker = '.codex-progress-share.json'
 const sha = data => createHash('sha256').update(data).digest('hex')

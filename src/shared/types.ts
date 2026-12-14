@@ -13,7 +13,8 @@ export interface Sample { at: number; tokens: number; durationMs: number; speed:
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
 export interface Readings {
-  answer?: Sample & { turn: string; kind: BodyKind }
+  answer?: Sample & { turn: string; kind: BodyKind; screened?: true }
+  rejectedAt?: number
   delay?: { turn: string; at: number; ms: number; kind: DelayKind }
 }
 export interface Metrics {

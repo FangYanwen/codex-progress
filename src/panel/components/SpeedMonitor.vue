@@ -19,7 +19,7 @@ const headline = computed(() => {
     const progress = m.answerKind === 'progress'
     const when = m.answerPrevious ? '上次' : progress ? '最新' : '本轮'
     return { value: m.answer.speed.toFixed(1), name: when + (progress ? '进度消息均速' : '回答正文均速'),
-      note: '估算', hint: '最近一段可见文字的 token 数除以该段输出时间。等待新样本时保留上次有效值。' }
+      note: '估算', hint: '可见文字的 token 数除以该段输出时间。计时过短或短时速度异常时，保留上次有效值。' }
   }
   if (latest.value) return { value: latest.value.speed.toFixed(1), name: '暂显请求均速',
     note: '等待正文', hint: '此会话还没有正文样本，暂时显示最近一次成功请求的均速，包含等待时间。' }

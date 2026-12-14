@@ -1,12 +1,13 @@
 import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, relative, isAbsolute, sep, toNamespacedPath } from 'node:path'
-import type { BodyKind, Readings, Snapshot } from '../shared/types'
+import type { BodyKind, Readings, Sample, Snapshot } from '../shared/types'
 import { codexHome, safeId, type Store } from './storage'
 import { count, sample } from './metrics'
 import { stopTask } from './lifecycle'
 
 interface AnswerWindow { start: number; end: number; turn: string; kind: BodyKind; counted: boolean }
 interface Cursor extends Readings {
+  rates: number[]
   file: string; pos: number; tail: Buffer; skip: boolean; verified: boolean
   ino?: number; turn?: string; window?: AnswerWindow; mixed?: boolean
   output?: number; model?: string; tier?: string; ended?: boolean
@@ -18,6 +19,23 @@ const lookup = new Map<string, number>()
 const root = join(codexHome, 'sessions')
 const day = 86400000
 const cutoff = () => Date.now() - 30 * day
+
+// A batched message may arrive in a burst. Its delivery window is not a
+// reliable generation timer. Never apply this filter to request timings.
+const minBodyMs = 750
+function recordBody(c: Cursor, body: Sample, kind: BodyKind) {
+  if (!c.turn || body.at <= Math.max(c.answer?.at ?? 0, c.rejectedAt ?? 0)) return
+  const sorted = [...c.rates].sort((a,b) => a - b)
+  const n = sorted.length
+  const median = n >= 3 ? (sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2 : undefined
+  if (body.durationMs < minBodyMs ||
+      (body.durationMs < 2000 && median !== undefined && body.speed > 2.5 * median)) {
+    c.rejectedAt = body.at
+    return
+  }
+  c.rates = [...c.rates, body.speed].slice(-5)
+  c.answer = { ...body, turn: c.turn, kind, screened: true }
+}
 
 // Only a hook-provided path or the exact thread id in its creation-day directory is eligible.
 function locate(thread: string, hint?: string) {
@@ -100,6 +118,7 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
       break
     }
     case 'task_started':
+      c.rates = []
       c.startedAt = at
       c.turn = safeId(p.turn_id) ? p.turn_id : undefined
       c.output = c.window = undefined
@@ -121,7 +140,7 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
         // Per-message counts exclude neighbouring tool calls even in a mixed request.
         const kind = p.item.phase === 'final_answer' ? 'final' : 'progress'
         const body = sample(p.content_token_count, start, end)
-        if (body) c.answer = { ...body, turn: c.turn, kind }
+        if (body) recordBody(c, body, kind)
         c.window = { turn: c.turn, start, end, kind, counted: p.content_token_count != null }
       } else if (p.type === 'item_completed' && !['Reasoning','UserMessage','HookPrompt'].includes(p.item?.type)) {
         c.mixed = true
@@ -151,7 +170,7 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
   if (w && !w.counted && !c.mixed && w.turn === c.turn &&
       count(usage?.output_tokens) && count(usage?.reasoning_output_tokens)) {
     const body = sample(usage.output_tokens - usage.reasoning_output_tokens, w.start, w.end)
-    if (body) c.answer = { ...body, turn: w.turn, kind: w.kind }
+    if (body) recordBody(c, body, w.kind)
   }
   c.firstRequestDone = true
   c.window = undefined
@@ -159,7 +178,7 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
 }
 
 function cursor(file: string, hint?: string): Cursor {
-  return { file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [] }
+  return { file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [] }
 }
 function advance(thread: string, hint?: string) {
   let c = cursors.get(thread)
@@ -210,13 +229,17 @@ function advance(thread: string, hint?: string) {
 function mergeReadings(previous: Readings = {}, incoming?: Readings): Readings {
   const since = cutoff()
   let { answer, delay } = previous
-  if (answer && answer.at < since) answer = undefined
+  const rejectedAt = Math.max(previous.rejectedAt ?? 0, incoming?.rejectedAt ?? 0)
+  // On upgrade, replay can invalidate a newer, unscreened v1.0.1 cache entry.
+  if (answer && (answer.at < since || answer.durationMs < minBodyMs ||
+      (!answer.screened && rejectedAt >= answer.at))) answer = undefined
   if (delay && delay.at < since) delay = undefined
-  if (incoming?.answer && incoming.answer.at > (answer?.at ?? since)) answer = incoming.answer
+  if (incoming?.answer && (incoming.answer.at > (answer?.at ?? since) ||
+      (answer && !answer.screened && incoming.answer.at === answer.at))) answer = incoming.answer
   if (incoming?.delay && (incoming.delay.at > (delay?.at ?? since) ||
       (delay && incoming.delay.turn === delay.turn && incoming.delay.kind === 'actual' && delay.kind !== 'actual')))
     delay = incoming.delay
-  return { answer, delay }
+  return { answer, delay, rejectedAt: rejectedAt >= since ? rejectedAt : undefined }
 }
 
 export function snapshot(store: Store, thread: string): Snapshot {
@@ -229,7 +252,8 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.reading = c === null ? 'pending' : c ? 'ready' : 'unavailable'
     if (c) {
       readings = mergeReadings(readings, c)
-      if (readings.answer !== state.readings?.answer || readings.delay !== state.readings?.delay) {
+      if (readings.answer !== state.readings?.answer || readings.delay !== state.readings?.delay ||
+          readings.rejectedAt !== state.readings?.rejectedAt) {
         try {
           const saved = store.change(thread, current => {
             current.readings = mergeReadings(current.readings, readings)
@@ -264,7 +288,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
     const { at, tokens, durationMs, speed } = answer
     metrics.answer = { at, tokens, durationMs, speed }
     metrics.answerKind = answer.kind
-    metrics.answerPrevious = metrics.reading !== 'ready' || answer.turn !== turn
+    metrics.answerPrevious = metrics.reading !== 'ready' || answer.turn !== turn || (readings.rejectedAt ?? 0) > at
   }
   if (delay) {
     metrics.ttftMs = delay.ms

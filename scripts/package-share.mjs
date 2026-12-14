@@ -55,7 +55,7 @@ const common = [marketFile,'THIRD_PARTY_NOTICES.txt',...files.map(file=>pluginDi
 for (const [platform, ext] of [['windows','cmd'],['macos','command']]) {
   const name = 'codex-progress-'+version+'-'+platform
   const entries = common.map(([file,data])=>[name+'/'+file,data,false])
-  for (const file of ['setup.cjs','runtime.cjs','progress-rules.md','README.txt','install.'+ext,'uninstall.'+ext]) {
+  for (const file of ['setup.cjs','runtime.cjs','README.txt','install.'+ext,'uninstall.'+ext]) {
     const source = readFileSync(join(dir,'share',file),'utf8').replace(/\r\n?/g,'\n')
     const data = Buffer.from(file.endsWith('.cmd') ? source.replace(/\n/g,'\r\n') : source)
     entries.push([name+'/'+file,data,file.endsWith('.command')])

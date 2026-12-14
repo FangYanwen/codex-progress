@@ -1,29 +1,50 @@
 import { z } from 'zod'
-import { states, type Step, type Task } from '../shared/types'
+import { states, type Step, type StepInput, type Task } from '../shared/types'
 import type { Store } from './storage'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
+const change = z.object({
+  id, status: z.enum(states), reason: z.string().trim().min(1).max(350).optional(),
+}).strict()
+const step = change.extend({ title: z.string().trim().min(1).max(200) })
 export const syncSchema = {
-  taskId: id.describe('本次任务唯一英文短 ID。首次创建后沿用，下一项独立任务换新 ID。'),
-  action: z.enum(['start','update']).describe('新任务用 start，同一任务的状态、范围变化用 update。'),
-  steps: z.array(z.object({
-    id, title: z.string().trim().min(1).max(200), status: z.enum(states),
-    reason: z.string().trim().min(1).max(350).optional(),
-  }).strict()).min(1).max(100).describe('按显示顺序发送最新完整清单，保留已有步骤 ID。blocked、failed 需要 reason。'),
+  taskId: id,
+  action: z.enum(['start','update']).optional(),
+  steps: z.array(step).min(1).max(100).optional(),
+  changes: z.array(change).min(1).max(100).optional(),
 }
 export type Sync = z.infer<z.ZodObject<typeof syncSchema>>
+
+// Apply a batch only to the task loaded inside the write transaction.
+function mergeSteps(old: Task, changes: NonNullable<Sync['changes']>): StepInput[] {
+  const patches = new Map(changes.map(item => [item.id, item]))
+  const steps = old.steps.map(prev => {
+    const patch = patches.get(prev.id)
+    if (!patch) return prev
+    patches.delete(prev.id)
+    return { ...patch, title: prev.title }
+  })
+  if (patches.size) throw Error('未知步骤 ID，调整清单请用 update + steps')
+  return steps
+}
+
 export function syncTask(store: Store, thread: string, turn: string | undefined, input: Sync) {
-  if (new Set(input.steps.map(s => s.id)).size !== input.steps.length) throw Error('步骤 ID 必须唯一')
-  if (input.steps.some(s => ['blocked','failed'].includes(s.status) && !s.reason)) throw Error('受阻或失败时请说明原因')
-  const now = Date.now()
+  const items = input.changes ?? input.steps
+  if (!items || (input.steps && input.changes) || (input.changes && input.action === 'start') ||
+      (input.steps && !input.action)) throw Error('首次用 start + steps，更新用 changes 或 update + steps')
+  if (new Set(items.map(s => s.id)).size !== items.length) throw Error('步骤 ID 必须唯一')
+  if (items.some(s => ['blocked','failed'].includes(s.status) && !s.reason)) throw Error('受阻或失败时请说明原因')
   return store.change(thread, state => {
     const old = state.task
     const restarted = input.action === 'start' && old?.endedAt && turn && turn !== state.taskTurn
-    const same = input.taskId === old?.id && !restarted
-    if (!same && input.action !== 'start') throw Error('任务已切换，请勿覆盖其他任务')
-    if (!same) state.attempted = false
-    const before = new Map((same ? old!.steps : []).map(s => [s.id, s]))
-    const steps = input.steps.map((item): Step => {
+    const current = old?.id === input.taskId && !restarted ? old : undefined
+    if (!current && input.action !== 'start') throw Error('任务已切换，请勿覆盖其他任务')
+    // Retried starts must not roll back later updates to the same task.
+    if (current && input.action === 'start') return false
+    const requested = input.steps ?? mergeSteps(current!, input.changes!)
+    const before = new Map(current?.steps.map(s => [s.id, s]))
+    const now = Date.now()
+    const steps = requested.map((item): Step => {
       const prev = before.get(item.id)
       const active = item.status === 'in_progress' || item.status === 'pending'
       return {
@@ -33,14 +54,22 @@ export function syncTask(store: Store, thread: string, turn: string | undefined,
         reason: ['blocked','failed','interrupted'].includes(item.status) ? item.reason : undefined,
       }
     })
+    const taskTurn = turn ?? (state.stopped ? undefined : state.turn)
+    if (current && current.steps.length === steps.length && state.taskTurn === taskTurn &&
+      steps.every((step, i) => {
+        const prev = current.steps[i]
+        return prev.id === step.id && prev.title === step.title &&
+          prev.status === step.status && prev.reason === step.reason
+      })) return false
+    if (!current) state.attempted = false
     const ended = steps.every(s => s.status === 'completed') ||
       (!steps.some(s => s.status === 'in_progress') && steps.some(s => ['failed','interrupted'].includes(s.status)))
     const task: Task = {
-      id: input.taskId, steps, startedAt: same ? old!.startedAt : now,
-      updatedAt: now, endedAt: ended ? (same ? old!.endedAt : undefined) ?? now : undefined,
+      id: input.taskId, steps, startedAt: current?.startedAt ?? now,
+      updatedAt: now, endedAt: ended ? current?.endedAt ?? now : undefined,
     }
     state.task = task
-    state.taskTurn = turn ?? (state.stopped ? undefined : state.turn)
+    state.taskTurn = taskTurn
     state.revision++
     if (store.visible(thread)) state.attempted = true
   })

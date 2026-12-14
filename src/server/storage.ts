@@ -60,14 +60,16 @@ export class Store {
   }
 
   // Read/modify/write is one transaction even when hooks and the MCP client run in separate processes.
-  change(thread: string, mutate: (state: State) => void): State {
+  change(thread: string, mutate: (state: State) => void | false): State {
     if (!safeId(thread)) throw Error('会话标识无效')
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const state = this.read(thread)
-      mutate(state)
-      this.db.prepare('INSERT INTO threads VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,state=excluded.state')
-        .run(thread, Date.now(), JSON.stringify(state))
+      // A duplicate sync returns false without rewriting the row or extending retention.
+      if (mutate(state) !== false) {
+        this.db.prepare('INSERT INTO threads VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,state=excluded.state')
+          .run(thread, Date.now(), JSON.stringify(state))
+      }
       this.db.exec('COMMIT')
       return state
     } catch (error) {
