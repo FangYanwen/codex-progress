@@ -59,6 +59,7 @@ li.in_progress, li.blocked, li.failed { color:var(--ink); font-weight:600 }
 .live.muted::before { background:var(--sub) }
 .reading { margin:10px 0 0; gap:7px; align-items:baseline; color:var(--secondary); font-size:14px; font-weight:500 }
 .reading strong { color:var(--ink); font-size:32px; font-weight:600; letter-spacing:-.9px; line-height:40px }
+.reading strong.collecting { font-size:20px; letter-spacing:0; color:var(--secondary) }
 .caption,.helper { color:var(--sub); font-size:12px; line-height:18px }
 .caption span:before { content:"·"; margin:0 6px }
 .chart { margin:10px 5px 13px; position:relative; height:64px; color:var(--blue); outline-offset:3px; cursor:crosshair; touch-action:pan-y }
@@ -74,6 +75,7 @@ li.in_progress, li.blocked, li.failed { color:var(--ink); font-weight:600 }
 dl>div { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:31px; font-size:13px }
 dt { color:var(--secondary); gap:9px }
 dt svg { color:var(--sub); flex:none }
+dt small { color:var(--secondary); background:var(--soft); border-radius:5px; padding:1px 5px; font-size:11px; white-space:nowrap }
 dd { font-weight:550; text-align:right; overflow-wrap:anywhere }
 dd span { color:var(--secondary); font-weight:400; margin-inline-start:4px }
 footer { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); gap:8px; font-size:12px; font-weight:500; color:var(--secondary) }

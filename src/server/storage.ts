@@ -3,9 +3,10 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, basename } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
-import { emptyMetrics, type Snapshot } from '../shared/types'
+import { emptyMetrics, type Readings, type Snapshot } from '../shared/types'
 
 export interface State extends Snapshot {
+  readings?: Readings
   turn?: string
   taskTurn?: string
   attempted?: boolean

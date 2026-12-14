@@ -18,8 +18,8 @@
 
 | 系统 | 下载安装包后完整解压 | 卸载 |
 | --- | --- | --- |
-| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.0/codex-progress-1.0.0-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
-| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.0/codex-progress-1.0.0-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
+| [Windows 下载](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.1/codex-progress-1.0.1-windows.zip) | 双击 `install.cmd` | 双击 `uninstall.cmd` |
+| [macOS 下载 · Apple Silicon / Intel](https://github.com/FangYanwen/codex-progress/releases/download/v1.0.1/codex-progress-1.0.1-macos.zip) | 双击 `install.command` | 双击 `uninstall.command` |
 
 可在 [Releases](https://github.com/FangYanwen/codex-progress/releases/latest) 获取对应 ZIP 和 SHA-256 校验文件。双击启动请使用上表的系统专用安装包。通过 **Code → Download ZIP** 或 Git 获取源码时，Mac 启动脚本可能没有执行权限，请在仓库根目录运行以下命令。
 
@@ -44,13 +44,15 @@ node scripts/share/setup.cjs menu
 
 | 指标 | 计算方式 |
 | --- | --- |
-| 回答正文均速 | 以同一次完整回答的输出 token 减去推理 token，除以正文输出秒数。属于估算 |
+| 正文均速 | 执行时显示最新一段进度消息的均速，最终回答到达后显示回答正文均速。优先用该段的 `content_token_count` 除以该段输出秒数。旧记录缺少此字段时，仅对单段且无工具混入的请求使用输出量减推理量估算 |
 | 最近请求均速 | 单次成功模型请求的全部输出 token 除以从 Pre 到 Post 的秒数，含等待时间 |
-| 首 token 延迟 | 本轮完成记录提供的 `time_to_first_token_ms` |
+| 首 token 延迟 | 执行中用本轮开始到首段文字开始输出的间隔估算。先生成工具调用时标出上限（≤）。收到 Codex 的 `time_to_first_token_ms` 后以该值为准 |
 | 本轮输出 | 该轮累计输出，包含推理和工具调用 |
 | 任务耗时 | 首次同步到结束或中断的时间，包含执行工具和等待的时间 |
 
-面板可见时每秒读取一次本地快照。速度在相应请求或回答完成后分段更新，缺少可靠记录时显示 `--`。未信任请求 Hooks 时，仍可同步任务并在有匹配的本地记录时显示正文估算速度。
+面板可见时每秒读取一次本地快照，随消息和请求记录分段刷新。生成长段文字时，速度会在该段记录写入后更新。新一轮开始或会话记录暂不可读时，这两项各自保留当前会话最近 30 天内的有效值，并标注「上次」。不会借用其他对话的记录。
+
+新会话首次采样前显示「采集中」。只有请求数据时，主数字标明「暂显请求均速」，收到正文样本后自动切换。未信任请求 Hooks 时，仍可从匹配的会话记录读取正文均速与首 token 延迟。
 
 ## 本地数据和兼容性
 

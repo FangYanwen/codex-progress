@@ -6,7 +6,7 @@ type Link = 'loading' | 'online' | 'retry' | 'unbound'
 export function useProgress() {
   const state = shallowRef<Snapshot>()
   const link = ref<Link>('loading')
-  const client = new App({ name: 'codex-progress', version: '1.0.0' },
+  const client = new App({ name: 'codex-progress', version: '1.0.1' },
     { availableDisplayModes: ['fullscreen'] }, { autoResize: false })
   let ticket = '', connected = false, closed = false, hasRead = false
   let poll: ReturnType<typeof setTimeout> | undefined

@@ -15,7 +15,7 @@ const icons = (['light', 'dark'] as const).map(theme => ({
   src: 'data:image/svg+xml;base64,' + readFileSync(join(__dirname, '../assets', theme === 'dark' ? 'icon-dark.svg' : 'icon.svg')).toString('base64'),
   mimeType: 'image/svg+xml', theme, sizes: ['any'],
 }))
-const server = new McpServer({ name: 'codex-progress', version: '1.0.0', title: '任务进度与速度', icons })
+const server = new McpServer({ name: 'codex-progress', version: '1.0.1', title: '任务进度与速度', icons })
 const presentation = { availableDisplayModes: ['fullscreen'], preferredDisplayMode: 'fullscreen' } satisfies OpenAIUiResourceMetadata
 const entrypoint = { entrypoints: [{ type: 'thread' }], preferredModelDisplayMode: 'fullscreen' } satisfies OpenAIUiToolMetadata
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
