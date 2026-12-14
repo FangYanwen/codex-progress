@@ -9,6 +9,8 @@ const rows = computed(() => {
   const stamp = (at?:number) => at ? new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '等待数据'
   return [
     ['MCP 与会话绑定',props.online?'已连接':'连接中断',!props.online],
+    ['本地刷新间隔',(props.snapshot.settings?.interval ?? 1)+' 秒',false],
+    ['请求计时',m.timing?.missing?'计时待检查':m.measuring?'正在计时':m.history.length?'已有有效计时':'等待数据',!!m.timing?.missing],
     ['本地数据库',!h?'待检测':h.database?'正常':'需要检查',!h?.database],
     ['会话记录',({ready:'读取正常',pending:'读取中',unavailable:'暂不可读'})[m.reading], m.reading==='unavailable'],
     ['请求 Hooks',m.timing?.missing?'缺少有效计时':stamp(m.timing ? m.timing.lastHookAt : h?.hookAt),

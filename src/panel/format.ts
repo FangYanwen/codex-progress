@@ -1,4 +1,11 @@
-import { version, type Sample } from '../shared/types'
+import { version, type Sample, type Step } from '../shared/types'
+
+export function durationOf(s: Step, now: number) {
+  const start = s.runningSince ?? s.startedAt
+  if (s.status === 'in_progress' && start != null) return (s.elapsedMs ?? 0) + Math.max(0, now-start)
+  if (s.elapsedMs != null) return s.elapsedMs
+  if (s.status === 'completed' && s.startedAt && s.endedAt && s.endedAt > s.startedAt) return s.endedAt-s.startedAt
+}
 
 export function formatTime(ms?: number) {
   if (ms == null) return '--'

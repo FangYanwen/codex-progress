@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -7,7 +8,8 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@model
 import type { OpenAIUiResourceMetadata, OpenAIUiToolMetadata } from '@openai/mcp-extensions/server'
 import { Store, safeId } from './storage'
 import { syncSchema, syncTask, taskStatus } from './progress'
-import { version } from '../shared/types'
+import { defaults, version, type PanelReply, type Snapshot, type SnapshotParts } from '../shared/types'
+import { recordCost } from './overhead'
 import { options } from './settings'
 import { checkRelease } from './updates'
 import { diagnose } from './diagnostics'
@@ -63,24 +65,24 @@ registerAppTool(server, 'progress_open', openConfig, async (_args, extra) => {
   const thread = threadOf(extra._meta)
   if (!thread) return failure(NO_THREAD)
   const s = store()
-  s.change(thread, state => { state.attempted = true })
+  const text = '已请求'
+  s.change(thread, state => {
+    state.attempted = true
+    recordCost(state, 'open', {}, text)
+  })
   const ticket = s.issue(thread)
-  return { content: [{ type: 'text' as const, text: '已请求' }],
+  return { content: [{ type: 'text' as const, text }],
     _meta: { ticket } }
 })
 
 server.registerTool('progress_sync', {
   title: '更新任务进度', inputSchema: syncSchema,
-  description: 'start+steps 初始化，changes 增量，update+steps 改清单。受阻或失败须给 reason。',
+  description: 'plan 顺序启动，done 完成前 N 步并开始下一步。start/update+steps 或 changes 处理复杂任务，受阻或失败须给 reason。',
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
 }, (input, extra) => {
   const thread = threadOf(extra._meta)
   if (!thread) return failure(NO_THREAD)
-  const s = store()
-  const status = taskStatus(s, thread, syncTask(s, thread, turnOf(extra._meta), input))
-  return result(input.action === 'start'
-    ? { visible: status.visible, shouldOpen: status.shouldOpen }
-    : { visible: status.visible })
+  return result(syncTask(store(), thread, turnOf(extra._meta), input))
 })
 
 server.registerTool('progress_status', {
@@ -91,30 +93,61 @@ server.registerTool('progress_status', {
   if (!thread) return failure(NO_THREAD)
   const s = store()
   const deadline = Date.now() + (waitMs ?? 0)
-  while (!s.visible(thread) && Date.now() < deadline) await new Promise(r => setTimeout(r, 100))
-  return result(taskStatus(s, thread))
+  const interval = s.settings().interval
+  while (Date.now() < deadline && !s.visible(thread,interval)) await new Promise(r => setTimeout(r, 100))
+  let status!: ReturnType<typeof taskStatus>
+  s.change(thread, state => {
+    status = taskStatus(s,thread,state)
+    if (!state.task) return false
+    recordCost(state,'status',waitMs == null ? {} : {waitMs},JSON.stringify(status))
+    return 'counters'
+  })
+  return result(status)
 })
 
-function readPanel(ticket: string, meta: Meta, visible?: boolean) {
+// Digest only the blocks the client actually applied. A lost response is safe
+// to retry, with no need for a second cache of tasks, tickets or transcripts.
+const sections = ['progress','readings','settings','statistics'] as const
+function panelReply(data: Snapshot, since?: string): PanelReply {
+  const parts: SnapshotParts = {
+    progress: {task:data.task, taskCurrent:data.taskCurrent, revision:data.revision},
+    readings: {metrics:data.metrics,rejected:data.rejected},
+    settings: data.settings ?? defaults,
+    statistics: {overhead:data.overhead, release:data.release},
+  }
+  const hashes = sections.map(k => createHash('sha256').update(version).update(JSON.stringify(parts[k])).digest('hex').slice(0,16))
+  const fingerprint = hashes.join('.')
+  if (!since) return { snapshot:data, fingerprint }
+  if (since === fingerprint) return { unchanged:true }
+  const previous = since.split('.')
+  // Also forces a full refresh after the server version changes.
+  if (hashes.every((h,i) => h !== previous[i])) return { snapshot:data, fingerprint }
+  const patch = Object.fromEntries(sections.flatMap((k,i) => previous[i] === hashes[i] ? [] : [[k,parts[k]]]))
+  return { patch, fingerprint }
+}
+
+function readPanel(ticket: string, meta: Meta, visible?: boolean, since?: string) {
   const s = store()
   const thread = bound(ticket, meta)
-  if (!thread) return failure('面板与当前会话不匹配或已过期，请重新打开。')
+  if (!thread) return { ...failure('面板与当前会话不匹配或已过期，请重新打开。'), structuredContent:{unbound:true} }
   if (visible === false) {
     s.heartbeat(ticket, false)
     return result({ visible: false })
   }
   const data = snapshot(s, thread)
   if (visible) s.heartbeat(ticket, true)
-  return result({ snapshot: data })
+  // Only the app consumes snapshots. Avoid duplicating the same data as text.
+  return { content:[], structuredContent:{...panelReply(data,since)} }
 }
 server.registerTool('progress_read', {
   title: '读取面板数据', description: '供已绑定的进度面板读取当前会话。', inputSchema: panelInput,
   _meta: appOnly, annotations: readOnly,
 }, ({ticket}, extra) => readPanel(ticket, extra._meta))
 server.registerTool('progress_heartbeat', {
-  title: '面板显示状态', description: '面板回报可见性并读取最新数据。', inputSchema: { ...panelInput, visible: z.boolean() },
+  title: '面板显示状态', description: '面板回报可见性并读取最新数据。',
+  inputSchema: { ...panelInput, visible: z.boolean(), since: z.string().regex(/^[a-f0-9]{16}(\.[a-f0-9]{16}){3}$/).optional() },
   _meta: appOnly, annotations: { ...readOnly, readOnlyHint: false },
-}, ({ticket,visible}, extra) => readPanel(ticket, extra._meta, visible))
+}, ({ticket,visible,since}, extra) => readPanel(ticket, extra._meta, visible, since))
 
 // Panel-only operations share the same host-thread and ticket checks as snapshots.
 function bound(ticket: string, meta: Meta) {

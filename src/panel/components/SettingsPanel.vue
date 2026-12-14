@@ -6,7 +6,7 @@ import Diagnostics from './Diagnostics.vue'
 const props = defineProps<{ settings:Settings; snapshot:Snapshot; health?:Health; online:boolean; saving:boolean; checking:boolean }>()
 const emit = defineEmits<{change:[patch:Partial<Settings>]; diagnose:[]; check:[]; open:[url:string]}>()
 const groups = [
-  {name:'任务进度',items:[['autoOpen','自动尝试打开面板'],['timers','显示步骤耗时'],['collapse','折叠已完成步骤'],['animation','显示状态动画']]},
+  {name:'任务进度',items:[['autoOpen','自动尝试打开面板'],['timers','显示步骤耗时'],['collapse','折叠已完成步骤'],['animation','显示动画']]},
   {name:'速度与用量',items:[['filter','过滤异常速度'],['tokens','显示 Token 明细']]},
 ] as const
 const release = computed(() => props.snapshot.release)

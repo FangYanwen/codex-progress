@@ -1,15 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-progress",
-  "version": "1.1.1",
-  "description": "在当前会话右侧查看任务进度、步骤耗时、正文输出速度和本轮 Token 用量。",
+  "version": "1.2.0",
+  "description": "在当前会话右侧跟踪任务进度、请求计时、正文输出速度与 Token 用量，查看步骤耗时和插件开销。",
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "任务进度与速度",
         "shortDescription": "在会话右侧追踪任务和 token/s",
-        "longDescription": "支持分步计时、加权测速、读数时间、计时异常提示、Token 明细、自检及紧凑模式。数据保存在本机，更新检查默认手动。",
+        "longDescription": "支持轻量进度同步、九种运行状态、加权测速与样本详情、耗时排序、插件开销、Token 明细、自检和紧凑模式。数据保存在本机，更新检查默认手动。",
         "category": "Productivity",
         "brandColor": "#0DAD8B",
         "composerIcon": "./assets/icon.svg",

@@ -1,21 +1,39 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SpeedChart from './SpeedChart.vue'
-import type { Metrics, Settings, Task, Snapshot } from '../../shared/types'
+import RuntimeStatus from './RuntimeStatus.vue'
+import type { Link } from '../bridge'
+import { runtimeState, requestTime } from '../runtimeStatus'
+import type { Metrics, Settings, Task, Snapshot, Sample } from '../../shared/types'
 import { ageText, hookHint, speedView } from '../speed'
 import { weighted, formatTime } from '../format'
-const props = defineProps<{ metrics: Metrics; task?: Task; online: boolean; settings: Settings; clock: number; rejected?: Snapshot['rejected'] }>()
+const props = defineProps<{ metrics: Metrics; task?: Task; taskCurrent?: boolean; link: Link; settings: Settings; clock: number; rejected?: Snapshot['rejected'] }>()
+const online = computed(() => props.link==='online')
 const emit = defineEmits<{change:[patch: Partial<Settings>]}>()
 const elapsed = computed(() => props.task ? formatTime((props.task.endedAt ?? props.clock)-props.task.startedAt) : '--')
-const latest = computed(() => props.metrics.history.at(-1))
+// A new timer or usage counter need not invalidate a chart's existing points.
+function stableSeries(source: () => Sample[]) {
+  return computed<Sample[]>(previous => {
+    const next = source()
+    if (previous && previous.length === next.length && next.every((s, i) => {
+      const p = previous[i]
+      return s.at === p.at && s.tokens === p.tokens && s.durationMs === p.durationMs && s.speed === p.speed
+    })) return previous
+    return next
+  })
+}
+const requests = stableSeries(() => props.metrics.history)
+const latest = computed(() => requests.value.at(-1))
 const labels = { average:'近期正文均速', latest:'最新正文速度', request:'最近请求均速' }
-const bodies = computed(() => props.metrics.bodies ?? (props.metrics.answer ? [props.metrics.answer] : []))
-const view = computed(() => speedView(props.metrics,props.settings.metric,props.clock,props.rejected,props.online))
+const bodies = stableSeries(() => props.metrics.bodies ?? (props.metrics.answer ? [props.metrics.answer] : []))
+const view = computed(() => speedView(props.metrics,props.settings.metric,props.clock,props.rejected,online.value))
 const fallback = computed(() => view.value.fallback)
 const mode = computed(() => view.value.mode)
-const warning = computed(() => props.online && hookHint(props.metrics))
-const samples = computed(() => mode.value === 'request' ? props.metrics.history.slice(-20) :
-  mode.value === 'average' ? weighted(bodies.value,props.settings.window) : bodies.value.slice(-20))
+const warning = computed(() => online.value && hookHint(props.metrics))
+const averages = computed(() => weighted(bodies.value,props.settings.window))
+const average = computed(() => averages.value.at(-1))
+const samples = computed(() => mode.value === 'request' ? requests.value.slice(-20) :
+  mode.value === 'average' ? averages.value : bodies.value.slice(-20))
 const last = computed(() => samples.value.at(-1))
 const caption = computed(() => {
   if (!last.value) return mode.value === 'request' ? '等待请求样本' : '等待有效正文'
@@ -45,13 +63,12 @@ const model = computed(() => props.metrics.model?.replace(/^gpt-/i,'GPT-').repla
 const tier = computed(() => ({
   priority:'优先模式', fast:'快速模式', standard:'标准模式', ultrafast:'极速模式', flex:'弹性模式'
 } as Record<string,string>)[props.metrics.tier ?? ''])
-const label = computed(() => {
-  if (!props.online) return '已离线'
-  if (warning.value) return '计时待检查'
-  if (props.metrics.measuring) return '请求中'
-  if (props.metrics.hooksSeen || props.metrics.reading==='ready') return '监测中'
-  return props.metrics.reading==='pending' ? '读取中' : '等待数据'
-})
+const status = computed(() => runtimeState(props.link, props.metrics, props.taskCurrent === false ? undefined : props.task,
+  props.clock, props.settings.metric !== 'request' &&
+    (!props.metrics.answer || !!props.metrics.answerPrevious || fallback.value || !!view.value.bodyOld)))
+const amount = (v: number) => v.toLocaleString('zh-CN')
+const seconds = (ms: number) => (ms/1000).toFixed(3)
+const rate = (s?: {speed:number}) => s ? s.speed.toFixed(1)+' token/s' : '--'
 interface MetricRow {
   name: string; value?: string; unit: string; icon: string; hint: string
   note?: string; placeholder?: string
@@ -73,7 +90,7 @@ const rows = computed<MetricRow[]>(() => [
   <section class="speed" aria-labelledby="speed-title">
     <header>
       <h2 id="speed-title">输出速度</h2>
-      <span class="live" :class="{ muted: !online || (!metrics.hooksSeen && metrics.reading!=='ready'), caution:warning }">{{ label }}</span>
+      <RuntimeStatus :status="status" :elapsed="requestTime(metrics.requestStartedAt,clock)"/>
     </header>
     <div class="reading">
       <strong v-if="last">{{last.speed.toFixed(1)}}</strong><strong v-else class="collecting">采集中</strong>
@@ -83,7 +100,28 @@ const rows = computed<MetricRow[]>(() => [
         <option v-for="(name,key) in labels" :key="key" :value="key">{{name}}</option>
       </select>
     </div>
-    <p class="caption">{{caption}}</p>
+    <details class="basis">
+      <summary aria-label="展开或收起本次测速依据"><span class="caption">{{caption}}</span>
+        <svg class="chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </summary>
+      <div class="inset">
+        <h3>本次测速依据</h3>
+        <dl>
+          <div><dt>有效正文样本</dt><dd>{{Math.min(bodies.length,settings.window)}} / {{settings.window}} 段</dd></div>
+          <div><dt>累计正文 Token</dt><dd>{{average ? amount(average.tokens) : '--'}}</dd></div>
+          <div><dt>累计正文耗时</dt><dd>{{average ? seconds(average.durationMs)+' 秒' : '--'}}</dd></div>
+          <div><dt>近期正文均速</dt><dd>{{rate(average)}}</dd></div>
+          <div><dt>最新正文速度</dt><dd>{{rate(metrics.answer)}}</dd></div>
+          <div><dt>最近请求均速</dt><dd>{{rate(latest)}}</dd></div>
+          <div v-if="settings.filter"><dt>连续略过</dt><dd>{{metrics.timing ? metrics.timing.rejected+' 段' : '--'}}</dd></div>
+        </dl>
+        <p v-if="rejected" class="basis-note">最近一次略过原因 · {{rejected==='short'?'正文不足 750 毫秒':'短时异常突发'}}</p>
+        <p class="formula" v-if="last">{{labels[mode]}} · {{mode==='request'?'含等待时间':'估算'}}<br>
+          <strong>{{amount(last.tokens)}} ÷ {{seconds(last.durationMs)}} 秒 = {{rate(last)}}</strong>
+        </p>
+        <p v-else class="basis-note">等待首个有效样本</p>
+      </div>
+    </details>
     <p v-if="view.reason" class="speed-reason">{{view.reason}}</p>
     <p v-if="warning" class="hook-warning" role="status">{{warning}}</p>
     <SpeedChart :key="mode" :samples="samples" :label="labels[mode]" :compact="settings.compact"/>

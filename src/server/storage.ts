@@ -11,6 +11,7 @@ export interface State extends Snapshot {
   hookRequests?: number
   turn?: string
   taskTurn?: string
+  sequential?: boolean
   attempted?: boolean
   request?: { key: string; start: number }
   recentKeys?: string[]
@@ -96,10 +97,10 @@ export class Store {
     this.db.prepare('UPDATE prefs SET release=?,checked=? WHERE id=1 AND checked<=?')
       .run(JSON.stringify(release),release.at,release.at)
   }
-  read(thread: string): State {
+  read(thread: string, settings = this.settings()): State {
     const row = this.db.prepare('SELECT state FROM threads WHERE id=?').get(thread)
     const state: State = row ? JSON.parse(String(row.state)) : { revision: 0, metrics: emptyMetrics() }
-    const cutoff = Date.now() - this.settings().days * day
+    const cutoff = Date.now() - settings.days * day
     if (state.readings) {
       const r = state.readings
       if (r.answer && r.answer.at < cutoff) delete r.answer
@@ -107,20 +108,28 @@ export class Store {
       if (r.bodies) r.bodies = r.bodies.filter(b => b.at >= cutoff)
       if (r.rejectedAt && r.rejectedAt < cutoff) { delete r.rejectedAt; delete r.rejectReason }
     }
-    if (state.task && state.task.updatedAt < cutoff) delete state.task
+    if (state.task && state.task.updatedAt < cutoff) {
+      delete state.task
+      delete state.overhead
+      delete state.sequential
+    }
     if (state.metrics.answer && state.metrics.answer.at < cutoff) delete state.metrics.answer
     state.metrics.history = state.metrics.history.filter(s => s.at >= cutoff)
     return state
   }
 
   // Read/modify/write is one transaction even when hooks and the MCP client run in separate processes.
-  change(thread: string, mutate: (state: State) => void | false): State {
+  change(thread: string, mutate: (state: State) => void | false | 'counters'): State {
     if (!safeId(thread)) throw Error('会话标识无效')
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const state = this.read(thread)
-      // A duplicate sync returns false without rewriting the row or extending retention.
-      if (mutate(state) !== false) {
+      const write = mutate(state)
+      // A retry or inspection may update numeric counters, never the task or its retention.
+      if (write === 'counters') {
+        this.db.prepare("UPDATE threads SET state=json_set(state,'$.overhead',json(?)) WHERE id=?")
+          .run(JSON.stringify(state.overhead), thread)
+      } else if (write !== false) {
         this.db.prepare('INSERT INTO threads VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,state=excluded.state')
           .run(thread, Date.now(), JSON.stringify(state))
       }
@@ -142,9 +151,12 @@ export class Store {
     return String(row.thread)
   }
   heartbeat(ticket: string, visible: boolean) {
-    this.db.prepare('UPDATE panels SET seen=?, visible=? WHERE ticket=?').run(Date.now(), Number(visible), hash(ticket))
+    const now = Date.now()
+    this.db.prepare('UPDATE panels SET seen=?, visible=? WHERE ticket=? AND (visible<>? OR seen<=?)')
+      .run(now, Number(visible), hash(ticket), Number(visible), now-1500)
   }
-  visible(thread: string) {
-    return !!this.db.prepare('SELECT 1 FROM panels WHERE thread=? AND visible=1 AND seen>=? LIMIT 1').get(thread, Date.now()-4200)
+  visible(thread: string, interval = this.settings().interval) {
+    const lease = Math.max(4200, interval * 2000 + 1000)
+    return !!this.db.prepare('SELECT 1 FROM panels WHERE thread=? AND visible=1 AND seen>=? LIMIT 1').get(thread, Date.now()-lease)
   }
 }

@@ -1,8 +1,8 @@
 import { App } from '@modelcontextprotocol/ext-apps'
 import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { defaults, version, type Settings, type Health, type Snapshot } from '../shared/types'
+import { defaults, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
 
-type Link = 'loading' | 'online' | 'retry' | 'unbound'
+export type Link = 'loading' | 'online' | 'retry' | 'offline' | 'unbound'
 export function useProgress() {
   const state = shallowRef<Snapshot>()
   const link = ref<Link>('loading')
@@ -12,9 +12,12 @@ export function useProgress() {
   let poll: ReturnType<typeof setTimeout> | undefined
   let stale: ReturnType<typeof setTimeout> | undefined
   let generation = 0, failures = 0
-  let inView = true
+  let inView = true, busy = false, queued = false, suspended = false, expired = false
+  let fingerprint: string | undefined
+  let sizeObserver: ResizeObserver | undefined
+  const active = ref(true)
   let observer: IntersectionObserver | undefined
-  const visible = () => !closed && inView && document.visibilityState === 'visible' &&
+  const visible = () => !closed && !suspended && inView && document.visibilityState === 'visible' &&
     window.innerWidth > 0 && window.innerHeight > 0
   const message = ref('')
   const health = shallowRef<Health>()
@@ -35,7 +38,7 @@ export function useProgress() {
       const data = await action('progress_settings',{patch})
       if (state.value) state.value = { ...state.value, settings: data.settings as Settings }
       theme()
-      void refresh()
+      visibility(true)
     } catch { message.value = '未能保存，检查连接后重试。' }
     finally { saving.value = false }
   }
@@ -69,56 +72,100 @@ export function useProgress() {
       await client.callServerTool({ name: 'progress_heartbeat', arguments: { ticket, visible: false } }, { timeout: 900 })
     } catch { /* Server also expires stale visibility leases. */ }
   }
+  // At most one poll in flight. Visibility and binding changes invalidate old replies.
   async function refresh() {
     clearTimeout(poll)
-    if (!connected || !ticket || !visible()) return
-    const seq = ++generation
+    if (!connected || !ticket || !visible() || expired) return
+    if (busy) { queued = true; return }
+    busy = true
+    const seq = generation, initial = !hasRead
     try {
-      const result = await client.callServerTool(
-        hasRead ? { name: 'progress_heartbeat', arguments: { ticket, visible: true } }
-          : { name: 'progress_read', arguments: { ticket } }, { timeout: 3000 })
+      const result = await client.callServerTool(initial
+        ? { name:'progress_read', arguments:{ ticket } }
+        : { name:'progress_heartbeat', arguments:{ ticket, visible:true, since:fingerprint } }, { timeout:3000 })
       if (seq !== generation || !visible()) return
-      const data = result.structuredContent?.snapshot as Snapshot | undefined
-      if (result.isError || !data?.metrics) throw Error('unbound')
-      state.value = data
-      theme()
+      const reply = result.structuredContent as (PanelReply & {unbound?:boolean}) | undefined
+      if (reply?.unbound) {
+        expired = true
+        link.value = 'unbound'
+        return
+      }
+      if (result.isError || !reply) throw Error('invalid snapshot')
+      const old = state.value
+      if (reply.snapshot?.metrics) state.value = reply.snapshot
+      else if (old && reply.patch && fingerprint) {
+        const p = reply.patch
+        // Replace whole groups, so absent optional fields cannot leak from an old reading.
+        state.value = {
+          ...(p.progress ?? { task:old.task, taskCurrent:old.taskCurrent, revision:old.revision }),
+          ...(p.readings ?? { metrics:old.metrics, rejected:old.rejected }),
+          settings:p.settings ?? old.settings,
+          ...(p.statistics ?? { overhead:old.overhead, release:old.release }),
+        }
+      } else if (!reply.unchanged || !old || !fingerprint) throw Error('missing snapshot')
+      if (!reply.unchanged) fingerprint = reply.fingerprint
+      if (initial || reply.patch?.settings || reply.snapshot) theme()
+      const data = state.value!
       if (data.settings?.daily && Date.now() >= nextCheck && Date.now() - (data.release?.at ?? 0) >= 86400000) {
         nextCheck = Date.now() + 86400000
         void check(true)
       }
       link.value = 'online'
       failures = 0
-      if (!hasRead) {
+      if (initial) {
         hasRead = true
         await nextTick()
-        if (seq === generation && visible()) void refresh()
-        return
+        if (seq === generation && visible()) queued = true
       }
     } catch {
       if (seq !== generation || !visible()) return
-      link.value = 'retry'
       failures++
+      link.value = failures < 3 ? 'retry' : 'offline'
       hasRead = false
-    }
-    if (seq === generation && visible()) {
-      poll = setTimeout(refresh, failures ? Math.min(10000, failures * 2000) : (state.value?.settings ?? defaults).interval * 1000)
+      fingerprint = undefined
+    } finally {
+      busy = false
+      const immediate = queued
+      queued = false
+      if (visible() && !expired && (seq === generation || immediate)) {
+        const delay = failures ? Math.min(10000, failures * 2000) : (state.value?.settings ?? defaults).interval * 1000
+        poll = setTimeout(refresh,immediate ? 0 : delay)
+      }
     }
   }
-  function visibility() {
+  function visibility(force = false) {
+    const shown = visible()
+    if (!force && active.value === shown) return
+    active.value = shown
+    document.documentElement.toggleAttribute('data-paused',!shown)
     ++generation
     clearTimeout(poll)
-    if (visible()) void refresh()
+    hasRead = false
+    fingerprint = undefined
+    if (shown) void refresh()
     else void reportHidden()
+  }
+  const resize = () => visibility()
+  const resume = () => { suspended = false; visibility(true) }
+  const leave = (e: PageTransitionEvent) => {
+    if (!e.persisted) return shutdown()
+    suspended = true
+    visibility()
   }
   function shutdown() {
     if (closed) return
     closed = true
+    active.value = false
     ++generation
     clearTimeout(poll)
     clearTimeout(stale)
     observer?.disconnect()
-    document.removeEventListener('visibilitychange', visibility)
-    window.removeEventListener('pagehide', shutdown)
+    sizeObserver?.disconnect()
+    document.removeEventListener('visibilitychange', resize)
+    window.removeEventListener('resize', resize)
+    window.removeEventListener('pageshow', resume)
+    window.removeEventListener('focus', resume)
+    window.removeEventListener('pagehide', leave)
     return reportHidden()
   }
   client.onhostcontextchanged = theme
@@ -129,6 +176,10 @@ export function useProgress() {
       return
     }
     if (token !== ticket) {
+      ++generation
+      fingerprint = undefined
+      expired = false
+      failures = 0
       health.value = undefined
       message.value = ''
       state.value = undefined
@@ -148,8 +199,16 @@ export function useProgress() {
       })
       observer.observe(document.documentElement)
     }
-    document.addEventListener('visibilitychange', visibility)
-    window.addEventListener('pagehide', shutdown)
+    if (typeof ResizeObserver !== 'undefined') {
+      sizeObserver = new ResizeObserver(resize)
+      sizeObserver.observe(document.documentElement)
+    }
+    document.addEventListener('visibilitychange', resize)
+    window.addEventListener('resize', resize)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('focus', resume)
+    window.addEventListener('pagehide', leave)
+    visibility()
     stale = setTimeout(() => { if (link.value === 'loading') link.value = 'unbound' }, 7500)
     try {
       await client.connect(undefined, { timeout: 6000 })
@@ -159,5 +218,5 @@ export function useProgress() {
     } catch { link.value = 'unbound' }
   })
   onUnmounted(() => { void shutdown() })
-  return { state, link, refresh, message, health, save, saving, diagnose, check, checking, open }
+  return { state, link, active, refresh, message, health, save, saving, diagnose, check, checking, open }
 }

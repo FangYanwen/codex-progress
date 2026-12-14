@@ -11,7 +11,7 @@ const gradient = 'arc-' + useId()
     role="img" :aria-label="statusText[status]">
     <template v-if="status==='completed'">
       <circle cx="10" cy="10" r="8.2" fill="currentColor" stroke="none"/>
-      <path class="check" d="M6.25 10.15 8.85 12.7 13.85 7.5" stroke="white" stroke-width="1.85" pathLength="1"/>
+      <path class="check" d="m6.15 10.1 2.65 2.65 5.3-5.45" stroke="white" stroke-width="1.9" pathLength="1"/>
     </template>
     <template v-else-if="status==='in_progress'">
       <defs><linearGradient :id="gradient" x1="2" y1="15" x2="15" y2="2" gradientUnits="userSpaceOnUse">

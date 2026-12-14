@@ -2,16 +2,12 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { statusText, type Step, type Settings, type Task } from '../../shared/types'
 import StatusIcon from './StatusIcon.vue'
-
-import { formatTime } from '../format'
+import { durationOf, formatTime } from '../format'
 const props = defineProps<{ task?: Task; settings: Settings; clock: number }>()
 const expanded = ref(false)
 watch(() => props.task?.id, () => { expanded.value = false })
 function duration(s: Step) {
-  const start = s.runningSince ?? s.startedAt
-  if (s.status === 'in_progress' && start != null) return (s.elapsedMs ?? 0) + Math.max(0,props.clock-start)
-  if (s.elapsedMs != null) return s.elapsedMs
-  if (s.status === 'completed' && s.startedAt && s.endedAt && s.endedAt > s.startedAt) return s.endedAt-s.startedAt
+  return durationOf(s, props.clock)
 }
 const longest = computed(() => steps.value.filter(s => s.status==='completed' && (duration(s) ?? 0)>0)
   .sort((a,b) => duration(b)!-duration(a)!)[0]?.id)

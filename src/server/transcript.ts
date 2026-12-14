@@ -299,8 +299,8 @@ function mergeReadings(settings: Settings, previous: Readings = {}, incoming?: R
 }
 
 export function snapshot(store: Store, thread: string): Snapshot {
-  let state = store.read(thread)
   const settings = store.settings()
+  let state = store.read(thread, settings)
   let groupAt = 0
   let active: Cursor | undefined
   const metrics = state.metrics
@@ -390,6 +390,9 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.ttftKind = delay.kind
     metrics.ttftPrevious = metrics.reading !== 'ready' || delay.turn !== turn
   }
-  return { task: state.task, metrics, revision: state.revision, settings, release: store.release(),
+  if (metrics.measuring && state.request && !state.stopped && state.turn === turn)
+    metrics.requestStartedAt = state.request.start
+  const taskCurrent = !state.taskTurn || !turn || state.taskTurn === turn
+  return { task: state.task, taskCurrent, overhead: state.overhead, metrics, revision: state.revision, settings, release: store.release(),
     rejected: active?.rejected ? readings.rejectReason : undefined }
 }

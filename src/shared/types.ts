@@ -12,7 +12,7 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.1.1'
+export const version = '1.2.0'
 export const defaults = {
   autoOpen: true, timers: true, collapse: false, animation: true,
   metric: 'average' as 'average'|'latest'|'request', window: 5 as 3|5|10,
@@ -51,6 +51,7 @@ export interface Timing {
 }
 export interface Metrics {
   timing?: Timing
+  requestStartedAt?: number
   model?: string
   tier?: string
   usage?: Usage
@@ -69,13 +70,35 @@ export interface Metrics {
   hooksSeen: boolean
   reading: 'ready' | 'pending' | 'unavailable'
 }
+export interface Overhead {
+  sync: number
+  light: number
+  open: number
+  status: number
+  bytes: number
+  estimate?: number
+}
 export interface Snapshot {
   settings?: Settings
   rejected?: Health['rejected']
   release?: Release
   task?: Task
+  taskCurrent?: boolean
+  overhead?: Overhead
   metrics: Metrics
   revision: number
+}
+export interface SnapshotParts {
+  progress: Pick<Snapshot,'task'|'taskCurrent'|'revision'>
+  readings: Pick<Snapshot,'metrics'|'rejected'>
+  settings: Settings
+  statistics: Pick<Snapshot,'overhead'|'release'>
+}
+export interface PanelReply {
+  snapshot?: Snapshot
+  fingerprint?: string
+  patch?: Partial<SnapshotParts>
+  unchanged?: boolean
 }
 export function emptyMetrics(): Metrics {
   return { history: [], measuring: false, hooksSeen: false, reading: 'pending' }
