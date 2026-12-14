@@ -1,7 +1,7 @@
 export const states = ['pending','in_progress','completed','blocked','failed','interrupted'] as const
 export type StepStatus = typeof states[number]
 export interface StepInput { id: string; title: string; status: StepStatus; reason?: string }
-export interface Step extends StepInput { startedAt?: number; endedAt?: number }
+export interface Step extends StepInput { elapsedMs?: number; runningSince?: number; startedAt?: number; endedAt?: number }
 export interface Task {
   id: string
   steps: Step[]
@@ -12,14 +12,41 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
+export const version = '1.1.0'
+export const defaults = {
+  autoOpen: true, timers: true, collapse: false, animation: true,
+  metric: 'average' as 'average'|'latest'|'request', window: 5 as 3|5|10,
+  filter: true, tokens: true, interval: 1 as 1|2|3, theme: 'auto' as 'auto'|'light'|'dark',
+  compact: false, days: 30 as 7|14|30, daily: false,
+}
+export type Settings = typeof defaults
+export interface Usage {
+  input_tokens?: number; cached_input_tokens?: number; output_tokens?: number
+  reasoning_output_tokens?: number; total_tokens?: number
+}
+export interface Release { at: number; tag?: string; error?: string; assets?: string[] }
+export interface Health {
+  version: string; manifest?: string; skill: boolean; database: boolean
+  hookAt?: number; syncAt?: number; rejected?: 'short'|'burst'; platform: string
+}
+export interface Body extends Sample { turn: string; kind: BodyKind; screened?: true; model?: string; tier?: string }
 export interface Readings {
-  answer?: Sample & { turn: string; kind: BodyKind; screened?: true }
+  bodies?: Body[]
+  rejectReason?: 'short'|'burst'
+  filter?: boolean
+  group?: string
+  groupAt?: number
+  answer?: Body
   rejectedAt?: number
   delay?: { turn: string; at: number; ms: number; kind: DelayKind }
 }
 export interface Metrics {
   model?: string
   tier?: string
+  usage?: Usage
+  requests?: number
+  partial?: boolean
+  bodies?: Sample[]
   outputTokens?: number
   ttftMs?: number
   ttftKind?: DelayKind
@@ -33,6 +60,9 @@ export interface Metrics {
   reading: 'ready' | 'pending' | 'unavailable'
 }
 export interface Snapshot {
+  settings?: Settings
+  rejected?: Health['rejected']
+  release?: Release
   task?: Task
   metrics: Metrics
   revision: number

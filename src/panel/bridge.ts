@@ -1,12 +1,12 @@
 import { App } from '@modelcontextprotocol/ext-apps'
 import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import type { Snapshot } from '../shared/types'
+import { defaults, version, type Settings, type Health, type Snapshot } from '../shared/types'
 
 type Link = 'loading' | 'online' | 'retry' | 'unbound'
 export function useProgress() {
   const state = shallowRef<Snapshot>()
   const link = ref<Link>('loading')
-  const client = new App({ name: 'codex-progress', version: '1.0.2' },
+  const client = new App({ name: 'codex-progress', version },
     { availableDisplayModes: ['fullscreen'] }, { autoResize: false })
   let ticket = '', connected = false, closed = false, hasRead = false
   let poll: ReturnType<typeof setTimeout> | undefined
@@ -16,9 +16,52 @@ export function useProgress() {
   let observer: IntersectionObserver | undefined
   const visible = () => !closed && inView && document.visibilityState === 'visible' &&
     window.innerWidth > 0 && window.innerHeight > 0
+  const message = ref('')
+  const health = shallowRef<Health>()
+  const saving = ref(false)
+  const checking = ref(false)
+  let nextCheck = 0
+  async function action(name: string, args: Record<string,unknown> = {}) {
+    const bound = ticket
+    const reply = await client.callServerTool({ name, arguments:{ ticket, ...args } }, { timeout: 7500 })
+    if (reply.isError || !reply.structuredContent || bound !== ticket) throw Error()
+    return reply.structuredContent
+  }
+  async function save(patch: Partial<Settings>) {
+    if (saving.value) return
+    saving.value = true
+    message.value = ''
+    try {
+      const data = await action('progress_settings',{patch})
+      if (state.value) state.value = { ...state.value, settings: data.settings as Settings }
+      theme()
+      void refresh()
+    } catch { message.value = '未能保存，检查连接后重试。' }
+    finally { saving.value = false }
+  }
+  async function diagnose() {
+    message.value = ''
+    health.value = undefined
+    try { health.value = (await action('progress_diagnostics')).health as Health }
+    catch { message.value = '自检不可用，请重新打开面板并检查版本。' }
+  }
+  async function check(automatic = false) {
+    if (checking.value) return
+    checking.value = true
+    if (!automatic) message.value = ''
+    try { await action('progress_check_update', { automatic }); void refresh() }
+    catch { if (!automatic) message.value = '更新检测暂不可用。' }
+    finally { checking.value = false }
+  }
+  async function open(url: string) {
+    try {
+      if ((await client.openLink({ url })).isError) throw Error()
+    } catch { message.value = '请复制网址到浏览器打开 ' + url }
+  }
   function theme() {
     const context = client.getHostContext()
-    if (context?.theme) document.documentElement.dataset.theme = context.theme
+    const value = state.value?.settings?.theme ?? 'auto'
+    document.documentElement.dataset.theme = value === 'auto' ? context?.theme ?? '' : value
   }
   async function reportHidden() {
     if (!connected || !ticket) return
@@ -38,6 +81,11 @@ export function useProgress() {
       const data = result.structuredContent?.snapshot as Snapshot | undefined
       if (result.isError || !data?.metrics) throw Error('unbound')
       state.value = data
+      theme()
+      if (data.settings?.daily && Date.now() >= nextCheck && Date.now() - (data.release?.at ?? 0) >= 86400000) {
+        nextCheck = Date.now() + 86400000
+        void check(true)
+      }
       link.value = 'online'
       failures = 0
       if (!hasRead) {
@@ -53,7 +101,7 @@ export function useProgress() {
       hasRead = false
     }
     if (seq === generation && visible()) {
-      poll = setTimeout(refresh, failures ? Math.min(10000, failures * 2000) : 1000)
+      poll = setTimeout(refresh, failures ? Math.min(10000, failures * 2000) : (state.value?.settings ?? defaults).interval * 1000)
     }
   }
   function visibility() {
@@ -81,6 +129,8 @@ export function useProgress() {
       return
     }
     if (token !== ticket) {
+      health.value = undefined
+      message.value = ''
       state.value = undefined
       ticket = token
       hasRead = false
@@ -109,5 +159,5 @@ export function useProgress() {
     } catch { link.value = 'unbound' }
   })
   onUnmounted(() => { void shutdown() })
-  return { state, link, refresh }
+  return { state, link, refresh, message, health, save, saving, diagnose, check, checking, open }
 }

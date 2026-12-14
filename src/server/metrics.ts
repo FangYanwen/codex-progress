@@ -1,4 +1,4 @@
-import type { Sample } from '../shared/types'
+import type { Sample, Usage } from '../shared/types'
 import type { State } from './storage'
 
 export function count(value: unknown): value is number {
@@ -14,6 +14,25 @@ export function sample(tokens: unknown, started: unknown, ended: unknown): Sampl
   return { at: ended, durationMs, tokens, speed }
 }
 
+const fields = ['input_tokens','cached_input_tokens','output_tokens','reasoning_output_tokens','total_tokens'] as const
+
+export function usageOf(raw?: Usage): Usage | undefined {
+  const out: Usage = {}
+  for (const k of fields) if (count(raw?.[k])) out[k] = raw[k]
+  if (out.input_tokens != null && out.output_tokens != null)
+    out.total_tokens ??= out.input_tokens + out.output_tokens
+  if ((out.cached_input_tokens ?? 0) > (out.input_tokens ?? 0)) delete out.cached_input_tokens
+  if ((out.reasoning_output_tokens ?? 0) > (out.output_tokens ?? 0)) delete out.reasoning_output_tokens
+  return Object.keys(out).length ? out : undefined
+}
+
+export function addUsage(prev: Usage | undefined, usage: Usage): Usage {
+  if (!prev) return { ...usage }
+  const result: Usage = {}
+  for (const k of fields) if (count(prev[k]) && count(usage[k])) result[k] = prev[k] + usage[k]
+  return result
+}
+
 export interface HookEvent {
   hook_event_name: string
   thread_id?: string
@@ -27,7 +46,7 @@ export interface HookEvent {
   model?: string
   transcript_path?: string
   status?: string
-  token_usage?: { output_tokens?: number }
+  token_usage?: Usage
 }
 
 export function meter(state: State, e: HookEvent, now: number) {
@@ -42,11 +61,17 @@ export function meter(state: State, e: HookEvent, now: number) {
     if (state.turn !== e.turn_id) {
       m.outputTokens = undefined
       m.ttftMs = undefined
+      state.hookUsage = undefined
+      state.hookRequests = 0
     }
     state.turn = e.turn_id
     state.hooksAt = now
     state.stopped = false
-    if (typeof e.model === 'string') m.model = e.model.slice(0, 100)
+    if (typeof e.model === 'string') {
+      const model = e.model.slice(0,100)
+      if (m.model && m.model !== model) m.history = []
+      m.model = model
+    }
     m.hooksSeen = true
     m.measuring = true
     state.request = { key, start: now }
@@ -59,7 +84,12 @@ export function meter(state: State, e: HookEvent, now: number) {
   state.request = undefined
   m.measuring = false
   if (e.status !== 'completed') return
-  const s = sample(e.token_usage?.output_tokens, start, now)
+  const usage = usageOf(e.token_usage)
+  if (usage) {
+    state.hookUsage = addUsage(state.hookUsage, usage)
+    state.hookRequests = (state.hookRequests ?? 0) + 1
+  }
+  const s = sample(usage?.output_tokens, start, now)
   if (!s) return
   m.outputTokens = (m.outputTokens ?? 0) + s.tokens
   m.history = [...m.history, s].slice(-20)

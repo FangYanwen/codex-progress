@@ -52,6 +52,7 @@ function pack(entries) {
 }
 
 const common = [marketFile,'THIRD_PARTY_NOTICES.txt',...files.map(file=>pluginDir+'/'+file)].map(file=>[file,readFileSync(join(root,file))])
+const sums = []
 for (const [platform, ext] of [['windows','cmd'],['macos','command']]) {
   const name = 'codex-progress-'+version+'-'+platform
   const entries = common.map(([file,data])=>[name+'/'+file,data,false])
@@ -62,5 +63,8 @@ for (const [platform, ext] of [['windows','cmd'],['macos','command']]) {
   }
   const zip = pack(entries)
   writeFileSync(join(release,name+'.zip'),zip)
+  sums.push(createHash('sha256').update(zip).digest('hex')+'  '+name+'.zip')
   console.log(name+'.zip',entries.length+' files',zip.length+' bytes',createHash('sha256').update(zip).digest('hex'))
 }
+
+writeFileSync(join(release,'SHA256SUMS.txt'),sums.join('\n')+'\n')

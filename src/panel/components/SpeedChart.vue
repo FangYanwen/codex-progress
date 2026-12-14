@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Sample } from '../../shared/types'
 
-const props = defineProps<{ samples: Sample[] }>()
+const props = defineProps<{ samples: Sample[]; label:string; compact:boolean }>()
 const selected = ref<number>()
 const points = computed(() => {
   const max = Math.max(5, ...props.samples.map(s => s.speed)) * 1.08
@@ -27,11 +27,11 @@ function navigate(delta: number) {
 
 <template>
   <div class="chart" :class="{ blank: !dot }" :tabindex="dot?0:undefined" role="group"
-    :aria-label="'最近 '+samples.length+' 次请求均速，使用左右方向键查看样本'"
+    :aria-label="label+'，最近 '+samples.length+' 个样本，使用左右方向键查看样本'"
     @pointermove="pinpoint" @pointerdown="pinpoint" @pointerleave="selected=undefined"
     @focus="selected=points.length-1" @blur="selected=undefined" @keydown.left.prevent="navigate(-1)"
     @keydown.right.prevent="navigate(1)" @keydown.esc="selected=undefined">
-    <svg aria-hidden="true" width="100%" height="64" viewBox="0 0 100 64" preserveAspectRatio="none">
+    <svg aria-hidden="true" width="100%" :height="compact?48:64" viewBox="0 0 100 64" preserveAspectRatio="none">
       <defs>
         <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
           <stop stop-color="currentColor" stop-opacity=".17"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
@@ -45,9 +45,9 @@ function navigate(delta: number) {
       <path v-if="active" :d="'M'+active.x+' 2V62'" stroke="currentColor" opacity=".4" vector-effect="non-scaling-stroke"/>
     </svg>
     <div v-if="dot" class="dot" :style="{left: dot.x+'%', top: dot.y+'px'}"></div>
-    <div v-else class="chart-placeholder">等待有效请求样本</div>
+    <div v-else class="chart-placeholder">等待有效样本</div>
     <div v-if="active" class="tip" :class="{right:active.x>50}" role="tooltip">
-      <strong>请求均速 · {{ active.speed.toFixed(1) }} token/s</strong>
+      <strong>{{label}} · {{ active.speed.toFixed(1) }} token/s</strong>
       <span>{{ active.tokens.toLocaleString('zh-CN') }} tokens · {{ (active.durationMs/1000).toFixed(2) }} s</span>
     </div>
   </div>

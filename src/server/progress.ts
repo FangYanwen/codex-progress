@@ -47,9 +47,17 @@ export function syncTask(store: Store, thread: string, turn: string | undefined,
     const steps = requested.map((item): Step => {
       const prev = before.get(item.id)
       const active = item.status === 'in_progress' || item.status === 'pending'
+      const running = prev?.status === 'in_progress' ? prev.runningSince ?? prev.startedAt : undefined
+      const entered = item.status === 'in_progress'
+      const legacy = prev?.elapsedMs == null && prev?.status === 'completed' && prev.startedAt &&
+        prev.endedAt && prev.endedAt > prev.startedAt ? prev.endedAt - prev.startedAt : undefined
+      let elapsedMs = prev?.elapsedMs ?? legacy
+      if (running != null && !entered) elapsedMs = (elapsedMs ?? 0) + Math.max(0, now - running)
       return {
         ...item,
-        startedAt: item.status === 'pending' ? undefined : prev?.startedAt ?? now,
+        elapsedMs: item.status === 'pending' ? undefined : elapsedMs,
+        runningSince: entered ? running ?? now : undefined,
+        startedAt: item.status === 'pending' ? undefined : prev?.startedAt ?? (entered ? now : undefined),
         endedAt: active ? undefined : prev?.status === item.status ? prev.endedAt : now,
         reason: ['blocked','failed','interrupted'].includes(item.status) ? item.reason : undefined,
       }
@@ -78,5 +86,5 @@ export function taskStatus(store: Store, thread: string, state = store.read(thre
   const visible = store.visible(thread)
   const steps = state.task?.steps ?? []
   return { taskId: state.task?.id, revision: state.revision, completed: steps.filter(s => s.status === 'completed').length,
-    total: steps.length, visible, shouldOpen: !!state.task && !visible && !state.attempted && !state.task.endedAt }
+    total: steps.length, visible, shouldOpen: !!state.task && store.settings().autoOpen && !visible && !state.attempted && !state.task.endedAt }
 }

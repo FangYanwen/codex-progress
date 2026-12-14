@@ -7,6 +7,10 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@model
 import type { OpenAIUiResourceMetadata, OpenAIUiToolMetadata } from '@openai/mcp-extensions/server'
 import { Store, safeId } from './storage'
 import { syncSchema, syncTask, taskStatus } from './progress'
+import { version } from '../shared/types'
+import { options } from './settings'
+import { checkRelease } from './updates'
+import { diagnose } from './diagnostics'
 import { snapshot } from './transcript'
 
 const uri = 'ui://codex-progress/panel-v1.html'
@@ -15,13 +19,13 @@ const icons = (['light', 'dark'] as const).map(theme => ({
   src: 'data:image/svg+xml;base64,' + readFileSync(join(__dirname, '../assets', theme === 'dark' ? 'icon-dark.svg' : 'icon.svg')).toString('base64'),
   mimeType: 'image/svg+xml', theme, sizes: ['any'],
 }))
-const server = new McpServer({ name: 'codex-progress', version: '1.0.2', title: '任务进度与速度', icons })
+const server = new McpServer({ name: 'codex-progress', version, title: '任务进度与速度', icons })
 const presentation = { availableDisplayModes: ['fullscreen'], preferredDisplayMode: 'fullscreen' } satisfies OpenAIUiResourceMetadata
 const entrypoint = { entrypoints: [{ type: 'thread' }], preferredModelDisplayMode: 'fullscreen' } satisfies OpenAIUiToolMetadata
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
 const appOnly = { ui: { visibility: ['app'] } }
 const panelInput = { ticket: z.string().regex(/^[a-f0-9]{64}$/) }
-const NO_THREAD = '无法确认当前会话，请使用聊天进度清单。'
+const NO_THREAD = '无法绑定当前会话。'
 type Meta = Record<string, unknown> | undefined
 function threadOf(meta: Meta) {
   const thread = meta?.threadId ?? meta?.thread_id
@@ -61,7 +65,7 @@ registerAppTool(server, 'progress_open', openConfig, async (_args, extra) => {
   const s = store()
   s.change(thread, state => { state.attempted = true })
   const ticket = s.issue(thread)
-  return { content: [{ type: 'text' as const, text: '请用 progress_status 确认可见。' }],
+  return { content: [{ type: 'text' as const, text: '已请求打开。' }],
     _meta: { ticket } }
 })
 
@@ -93,9 +97,7 @@ server.registerTool('progress_status', {
 
 function readPanel(ticket: string, meta: Meta, visible?: boolean) {
   const s = store()
-  const hostThread = threadOf(meta)
-  if (!hostThread && (meta?.threadId || meta?.thread_id)) return failure(NO_THREAD)
-  const thread = s.identify(ticket, hostThread)
+  const thread = bound(ticket, meta)
   if (!thread) return failure('面板与当前会话不匹配或已过期，请重新打开。')
   if (visible === false) {
     s.heartbeat(ticket, false)
@@ -113,6 +115,29 @@ server.registerTool('progress_heartbeat', {
   title: '面板显示状态', description: '面板回报可见性并读取最新数据。', inputSchema: { ...panelInput, visible: z.boolean() },
   _meta: appOnly, annotations: { ...readOnly, readOnlyHint: false },
 }, ({ticket,visible}, extra) => readPanel(ticket, extra._meta, visible))
+
+// Panel-only operations share the same host-thread and ticket checks as snapshots.
+function bound(ticket: string, meta: Meta) {
+  const thread = threadOf(meta)
+  if (!thread && (meta?.threadId || meta?.thread_id)) return
+  return store().identify(ticket, thread)
+}
+server.registerTool('progress_settings', {
+  title:'保存面板偏好', _meta: appOnly, annotations:{ ...readOnly, readOnlyHint:false },
+  inputSchema: { ...panelInput, patch: options.partial() },
+}, ({ticket,patch},extra) => bound(ticket,extra._meta)
+    ? result({ settings: store().configure(patch) }) : failure(NO_THREAD))
+server.registerTool('progress_diagnostics', {
+  title:'检查插件状态', _meta: appOnly, annotations:readOnly, inputSchema: panelInput,
+}, ({ticket},extra) => {
+  const thread = bound(ticket,extra._meta)
+  return thread ? result({ health:diagnose(store(),thread) }) : failure(NO_THREAD)
+})
+server.registerTool('progress_check_update', {
+  title:'检查 GitHub 正式版', _meta: appOnly, annotations:{ ...readOnly, openWorldHint:true, readOnlyHint:false },
+  inputSchema: { ...panelInput, automatic:z.boolean() },
+}, async ({ticket,automatic},extra) => bound(ticket,extra._meta)
+  ? result({ release:await checkRelease(store(),automatic) }) : failure(NO_THREAD))
 
 server.server.onclose = () => { db?.close() }
 server.connect(new StdioServerTransport()).catch(() => {

@@ -99,3 +99,60 @@ button { border:0; padding:6px 9px; font:inherit; background:var(--soft); cursor
   footer { margin-top:9px; padding-top:9px }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after {animation:none!important; transition:none!important; scroll-behavior:auto!important} }
+
+nav { display:flex; gap:22px; border-bottom:1px solid var(--line); margin:-6px 0 16px; align-items:center }
+nav button,.plain,.fold { background:none; color:var(--secondary); padding:8px 0; font-size:13px; font-weight:550 }
+nav button { position:relative; font-size:14px; padding:10px 1px 12px }
+nav [aria-pressed=true],.plain,.fold { color:var(--live) }
+nav [aria-pressed=true]:not(.gear)::after { content:""; height:2px; border-radius:4px; position:absolute; left:0; right:0; bottom:-1px; background:var(--mint) }
+.gear { margin-left:auto; display:flex; padding:7px; border-radius:8px }
+.gear[aria-pressed=true],button:hover { background:var(--soft) }
+button:disabled, input:disabled,select:disabled { opacity:.58; cursor:wait }
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+.step-text { flex:1 }
+.step-text summary { list-style:none; cursor:pointer }
+.step-text summary::-webkit-details-marker { display:none }
+.step-text summary:hover { color:var(--live) }
+.duration { flex:none; white-space:nowrap; font-size:12px; color:var(--sub); font-weight:450 }
+.in_progress .duration { color:var(--blue); font-weight:600 }
+.longest::before { content:""; display:inline-block; width:4px; height:4px; background:var(--mint); border-radius:50%; margin:0 5px 3px 0 }
+.reading { align-items:center; flex-wrap:wrap }
+.reading select { margin-left:auto }
+select { border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); padding:4px; font:inherit; font-size:12px; cursor:pointer }
+.caption { margin-top:1px }
+footer small { white-space:nowrap }
+.usage:not(.detail),.settings section+section { border-top:1px solid var(--line); padding-top:var(--gap); margin-top:var(--gap) }
+.usage .plain { font-size:15px; padding:0; color:var(--ink) }
+.usage .plain span { color:var(--sub); padding-left:4px }
+.split { background:var(--blue); margin:12px 0 8px; height:6px; border-radius:6px; overflow:hidden }
+.split.blank { background:var(--line) }
+.split div { height:100%; background:var(--mint) }
+.legend { display:flex; flex-wrap:wrap; justify-content:space-between; color:var(--secondary); font-size:12px; gap:6px }
+.legend span::before { content:""; display:inline-block; width:7px; height:7px; border-radius:2px; background:var(--mint); margin-right:5px }
+.legend span+span::before { background:var(--blue) }
+.detail dl { margin-top:12px }
+.settings h2 { margin:0 0 6px }
+.settings header h2 { margin:0 }
+.settings label { display:flex; align-items:center; justify-content:space-between; font-size:13px; min-height:36px; gap:8px }
+.settings input { appearance:none; flex:none; width:32px; height:19px; border-radius:20px; background:var(--sub); padding:3px; margin:0; cursor:pointer }
+.settings input:checked { background:var(--live) }
+.settings input::before { content:""; display:block; width:13px; height:13px; border-radius:50%; background:var(--bg); transition:transform .18s }
+.settings input:checked::before { transform:translateX(13px) }
+.settings .plain+.plain { margin-left:10px }
+.settings .helper { margin-top:5px }
+.warning,.warn { color:light-dark(#985309,#ffbf65); font-size:12px; overflow-wrap:anywhere }
+.warning { background:var(--soft); border-radius:8px; padding:9px; margin-bottom:10px }
+.still *,.still *::before { animation:none!important; transition:none!important }
+main.compact { --gutter:12px; --gap:12px; font-size:13px }
+.compact h2 { font-size:14px }
+.compact li { min-height:32px; padding:6px 0; line-height:20px; gap:8px }
+.compact .indicator { width:17px; height:17px }
+.compact .track { height:4px }
+.compact .reading strong { font-size:28px; line-height:34px }
+.compact .chart { height:48px; margin-block:6px }
+.compact dl>div { min-height:26px }
+.compact nav { margin-bottom:10px }
+.compact .settings label { min-height:32px }
+@media(max-width:350px) { .reading {gap:4px} .reading select {max-width:118px} .duration {font-size:11px} }
+.gear.update::after { content:""; position:absolute; right:2px; top:3px; width:7px; height:7px; border-radius:50%; background:var(--mint); box-shadow:0 0 0 2px var(--bg) }
+@media(max-width:350px) { .reading select { padding-inline:3px } .usage header { flex-wrap:wrap } }

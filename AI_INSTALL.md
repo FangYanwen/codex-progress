@@ -14,10 +14,10 @@
 
 如果当前目录已经是来自该仓库的干净检出，直接使用它。否则创建独立的临时目录。使用 Git 从用户给出的公开 HTTPS 仓库地址浅克隆，或者下载该仓库的源码 ZIP 并完整解压。不要覆盖用户的工作区，不需要用户的 GitHub 密码或访问令牌。
 
-默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.0.2 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
+默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.1.0 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
 
 ```sh
-git clone --depth 1 --branch v1.0.2 https://github.com/FangYanwen/codex-progress.git
+git clone --depth 1 --branch v1.1.0 https://github.com/FangYanwen/codex-progress.git
 cd codex-progress
 git rev-parse HEAD
 git describe --tags --exact-match
@@ -70,16 +70,21 @@ codex plugin list --marketplace local-task-monitor --json
 
 1. 在 `installed` 中确认 `pluginId` 是 `codex-progress@local-task-monitor`，`enabled` 为 `true`。报告版本和验证结果，无需打印其他插件或账号配置。
 2. 核对版本与目标标签一致，确认插件中包含 `skills/task-progress/SKILL.md`。新会话可用时，确认能找到 `task-progress` 和 `progress_sync`。
-3. 提醒用户在 **设置 → Hooks** 或交互式 CLI 的 `/hooks` 中自行审阅 `PreModelRequest`、`PostModelRequest`、`Stop`、`Interrupt`。禁止代替用户授信或跳过检查。未授信时，最近请求均速和趋势图可能为空。
+3. 提醒用户在 **设置 → Hooks** 或交互式 CLI 的 `/hooks` 中自行审阅 `PreModelRequest`、`PostModelRequest`、`Stop`、`Interrupt`。禁止代替用户授信或跳过检查。未授信时，最近请求均速和对应趋势图可能为空，正文指标可独立读取。
 4. 新建本地对话后说“用任务进度与速度跟踪这个任务，检查当前项目的目录、依赖和构建配置”，或通过右侧插件入口打开 **任务进度与速度**。当前会话已加载工具且用户要求打开时，可调用 `progress_open`，随后以 `progress_status` 的 `waitMs=2500` 确认 `visible=true`。没有可见心跳时只报告已经安装，不能把命令成功当作实际显示。不要模拟心跳或虚构测速样本。
 5. 说明本次验证的是安装、面板可见性还是授权后的真实计时。旧会话没刷新时提示用户保存工作后重启 Codex Desktop。不要主动关闭用户的会话。
 6. 仅清理安装过程中自己新建的临时文件，保留本地市场副本和用户原有文件。
 
-### v1.0.2 功能验收
+### v1.1.0 功能验收
 
 - 简单问答不调用进度工具。多阶段任务首次用 `progress_sync` 发送 `taskId`、`action=start` 和完整 `steps`。仅首次返回 `shouldOpen=true` 时自动尝试打开一次。
 - 阶段变化时只发 `taskId` 和 `changes`，每项使用已有的 `id` 和真实 `status`，受阻或失败附带 `reason`。合并同一阶段变化，不逐条汇报命令。增删、重排、改名或旧工具仅支持完整清单时回退到 `action=update` 和完整 `steps`。
-- 仅在确认 `visible=true` 时省略聊天清单。检查实际任务的完成数和当前步骤是否正确。遇到无效计时或短时突发样本时允许标注「上次」并沿用最近有效值。新会话暂无有效正文时可显示「采集中」或「暂显请求均速」。
+- 进度清单仅在面板显示。常规使用不额外查询状态，不要求在聊天列备用清单，面板关闭后不自动重开。检查实际任务的完成数和当前步骤是否正确。遇到无效计时或短时突发样本时允许标注「上次」并沿用最近有效值。新会话暂无有效正文时可显示「采集中」或「暂显请求均速」。
+
+- 在右上角设置中检查版本、组件一致性、Skill、数据库、最近请求回调和会话读取状态。区分服务注册、面板心跳、Hooks 实际回调三种验证。未获得真实数据时不要代填数值。
+- 检查三种速度指标切换、趋势图、步骤计时和本轮 Token 明细。旧数据缺少独立计时的步骤显示 `--`。可选择紧凑模式或跟随系统深浅色。
+- 更新检查默认手动，只有用户主动开启才每天检查一次。不要擅自打开自动联网或修改保留时间。
+- 不调用额外模型做测速。向用户报告实际通过的项目、待授权和未验证项。
 
 ## 6. 用户明确要求卸载时
 

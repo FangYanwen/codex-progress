@@ -1,13 +1,15 @@
 import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, relative, isAbsolute, sep, toNamespacedPath } from 'node:path'
-import type { BodyKind, Readings, Sample, Snapshot } from '../shared/types'
+import type { BodyKind, Readings, Sample, Snapshot, Usage, Settings } from '../shared/types'
 import { codexHome, safeId, type Store } from './storage'
-import { count, sample } from './metrics'
+import { count, sample, addUsage, usageOf } from './metrics'
 import { stopTask } from './lifecycle'
 
 interface AnswerWindow { start: number; end: number; turn: string; kind: BodyKind; counted: boolean }
 interface Cursor extends Readings {
   rates: number[]
+  since: number; days: number; seen: Set<string>; usage?: Usage; sum?: Usage; requests?: number
+  filter: boolean; groupAt: number
   file: string; pos: number; tail: Buffer; skip: boolean; verified: boolean
   ino?: number; turn?: string; window?: AnswerWindow; mixed?: boolean
   output?: number; model?: string; tier?: string; ended?: boolean
@@ -18,7 +20,19 @@ const cursors = new Map<string, Cursor>()
 const lookup = new Map<string, number>()
 const root = join(codexHome, 'sessions')
 const day = 86400000
-const cutoff = () => Date.now() - 30 * day
+function switchGroup(c: Cursor, model: string | undefined, tier: string | undefined, at: number) {
+  const key = JSON.stringify([model, tier])
+  if (c.group === key) return
+  if (c.group && (c.model !== undefined || c.tier !== undefined || c.answer)) {
+    c.groupAt = at
+    c.rates = []
+    c.bodies = []
+    c.answer = c.rejectedAt = c.rejectReason = undefined
+  }
+  c.group = key
+  c.model = model
+  c.tier = tier
+}
 
 // A batched message may arrive in a burst. Its delivery window is not a
 // reliable generation timer. Never apply this filter to request timings.
@@ -28,13 +42,16 @@ function recordBody(c: Cursor, body: Sample, kind: BodyKind) {
   const sorted = [...c.rates].sort((a,b) => a - b)
   const n = sorted.length
   const median = n >= 3 ? (sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2 : undefined
-  if (body.durationMs < minBodyMs ||
-      (body.durationMs < 2000 && median !== undefined && body.speed > 2.5 * median)) {
+  if (c.filter && (body.durationMs < minBodyMs ||
+      (body.durationMs < 2000 && median !== undefined && body.speed > 2.5 * median))) {
+    c.rejectReason = body.durationMs < minBodyMs ? 'short' : 'burst'
     c.rejectedAt = body.at
     return
   }
   c.rates = [...c.rates, body.speed].slice(-5)
-  c.answer = { ...body, turn: c.turn, kind, screened: true }
+  c.answer = { ...body, turn: c.turn, kind, screened: c.filter ? true : undefined, model: c.model, tier: c.tier }
+  c.bodies = [...(c.bodies ?? []), c.answer].slice(-29)
+  c.rejectReason = undefined
 }
 
 // Only a hook-provided path or the exact thread id in its creation-day directory is eligible.
@@ -96,16 +113,27 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
     return
   }
   if (!c.verified || (p.thread_id && p.thread_id !== thread)) return
+  const at = Date.parse(record.timestamp)
+  if (!Number.isFinite(at)) return
   if (record.type === 'turn_context') {
-    if (typeof p.model === 'string') c.model = p.model
+    if (typeof p.model === 'string') switchGroup(c, p.model, c.tier, at)
     return
   }
-  const at = Date.parse(record.timestamp)
-  if (!Number.isFinite(at) || at < cutoff()) return
+  if (at < c.since && p.type !== 'thread_settings_applied') return
   if (record.type === 'token_usage_record') {
     if (!c.turn || c.ended || p.turn_id !== c.turn) return
-    if (count(p.turn_token_usage?.output_tokens)) c.output = p.turn_token_usage.output_tokens
-    if (typeof p.model === 'string') c.model = p.model
+    if (typeof p.model === 'string') switchGroup(c, p.model, c.tier, at)
+    const usage = usageOf(p.usage)
+    const totals = usageOf(p.turn_token_usage)
+    if (typeof p.response_id === 'string' && p.response_id.length && usage) {
+      if (c.seen.has(p.response_id)) return
+      c.seen.add(p.response_id)
+      c.requests = c.seen.size
+      c.sum = addUsage(c.sum, usage)
+    }
+    if (totals) c.usage = totals
+    else if (usage && p.response_id) c.usage = undefined
+    c.output = c.usage?.output_tokens ?? c.sum?.output_tokens
     finishRequest(c, p.usage)
     return
   }
@@ -113,12 +141,14 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
   switch (p.type) {
     case 'thread_settings_applied': {
       const settings = p.thread_settings
-      if (typeof settings?.model === 'string') c.model = settings.model
-      c.tier = typeof settings?.service_tier === 'string' ? settings.service_tier : undefined
+      switchGroup(c, typeof settings?.model === 'string' ? settings.model : c.model,
+        typeof settings?.service_tier === 'string' ? settings.service_tier : undefined, at)
       break
     }
     case 'task_started':
       c.rates = []
+      c.usage = c.sum = c.requests = undefined
+      c.seen.clear()
       c.startedAt = at
       c.turn = safeId(p.turn_id) ? p.turn_id : undefined
       c.output = c.window = undefined
@@ -177,12 +207,12 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
   c.mixed = false
 }
 
-function cursor(file: string, hint?: string): Cursor {
-  return { file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [] }
+function cursor(file: string, settings: Settings, hint?: string): Cursor {
+  return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [] }
 }
-function advance(thread: string, hint?: string) {
+function advance(thread: string, settings: Settings, hint?: string) {
   let c = cursors.get(thread)
-  if (!c || c.hint !== hint) {
+  if (!c || c.hint !== hint || c.filter !== settings.filter || c.days !== settings.days) {
     if (!hint && (lookup.get(thread) ?? 0) > Date.now()) return
     const file = locate(thread, hint)
     if (!file) {
@@ -191,14 +221,14 @@ function advance(thread: string, hint?: string) {
       return
     }
     if (cursors.size >= 12) cursors.delete(cursors.keys().next().value!)
-    c = cursor(file, hint)
+    c = cursor(file, settings, hint)
     cursors.set(thread, c)
   }
   const file = openSync(c.file, 'r')
   try {
     const { size, ino } = fstatSync(file)
     if (size < c.pos || (c.ino !== undefined && c.ino !== ino)) {
-      c = cursor(c.file, hint)
+      c = cursor(c.file, settings, hint)
       cursors.set(thread, c)
     }
     c.ino = ino
@@ -226,37 +256,50 @@ function advance(thread: string, hint?: string) {
 
 // A stale or partly replayed cursor must never replace a more recent value
 // written by another MCP process. Both metrics advance independently.
-function mergeReadings(previous: Readings = {}, incoming?: Readings): Readings {
-  const since = cutoff()
+function mergeReadings(settings: Settings, previous: Readings = {}, incoming?: Readings): Readings {
+  const since = Date.now()-settings.days*day
+  const reset = (incoming?.groupAt ?? 0) > (previous.groupAt ?? 0) ||
+    (previous.filter ?? true) !== settings.filter
+  if (reset) previous = { delay: previous.delay }
+  const latest = (incoming?.answer?.at ?? 0) >= (previous.answer?.at ?? 0)
+  const source = incoming && latest ? incoming : previous
   let { answer, delay } = previous
   const rejectedAt = Math.max(previous.rejectedAt ?? 0, incoming?.rejectedAt ?? 0)
   // On upgrade, replay can invalidate a newer, unscreened v1.0.1 cache entry.
-  if (answer && (answer.at < since || answer.durationMs < minBodyMs ||
-      (!answer.screened && rejectedAt >= answer.at))) answer = undefined
+  if (answer && (answer.at < since || (settings.filter && (answer.durationMs < minBodyMs ||
+      (!answer.screened && rejectedAt >= answer.at))))) answer = undefined
   if (delay && delay.at < since) delay = undefined
-  if (incoming?.answer && (incoming.answer.at > (answer?.at ?? since) ||
-      (answer && !answer.screened && incoming.answer.at === answer.at))) answer = incoming.answer
-  if (incoming?.delay && (incoming.delay.at > (delay?.at ?? since) ||
+  if (incoming?.answer && incoming.answer.at >= since && (incoming.answer.at > (answer?.at ?? 0) ||
+      (answer && !answer.screened && settings.filter && incoming.answer.at === answer.at))) answer = incoming.answer
+  if (incoming?.delay && incoming.delay.at >= since && (incoming.delay.at > (delay?.at ?? 0) ||
       (delay && incoming.delay.turn === delay.turn && incoming.delay.kind === 'actual' && delay.kind !== 'actual')))
     delay = incoming.delay
-  return { answer, delay, rejectedAt: rejectedAt >= since ? rejectedAt : undefined }
+  return { answer, delay, rejectedAt: rejectedAt >= since ? rejectedAt : undefined,
+    rejectReason: rejectedAt >= since && rejectedAt > (answer?.at ?? 0) ? (rejectedAt === incoming?.rejectedAt ? incoming.rejectReason : previous.rejectReason) : undefined,
+    filter: settings.filter, group: source.group, groupAt: source.groupAt,
+    bodies: source.bodies?.filter(b => b.at >= since).slice(-29) }
 }
 
 export function snapshot(store: Store, thread: string): Snapshot {
   let state = store.read(thread)
+  const settings = store.settings()
+  let groupAt = 0
   const metrics = state.metrics
+  metrics.usage = state.hookUsage
+  metrics.requests = state.hookRequests || undefined
+  metrics.partial = !!metrics.usage
   let turn = state.turn
-  let readings = mergeReadings(state.readings)
+  let readings = mergeReadings(settings, state.readings)
   try {
-    const c = advance(thread, state.transcript)
+    const c = advance(thread, settings, state.transcript)
     metrics.reading = c === null ? 'pending' : c ? 'ready' : 'unavailable'
     if (c) {
-      readings = mergeReadings(readings, c)
-      if (readings.answer !== state.readings?.answer || readings.delay !== state.readings?.delay ||
-          readings.rejectedAt !== state.readings?.rejectedAt) {
+      readings = mergeReadings(settings, readings, c)
+      groupAt = c.groupAt
+      if (JSON.stringify(readings) !== JSON.stringify(state.readings)) {
         try {
           const saved = store.change(thread, current => {
-            current.readings = mergeReadings(current.readings, readings)
+            current.readings = mergeReadings(settings, current.readings, readings)
           })
           readings = saved.readings!
         } catch { /* A busy cache must not hide a valid sample from this poll. */ }
@@ -265,7 +308,12 @@ export function snapshot(store: Store, thread: string): Snapshot {
         turn = c.turn ?? state.turn
         metrics.model = c.model ?? metrics.model
         metrics.tier = c.tier
-        metrics.outputTokens = c.output ?? (state.turn === c.turn ? metrics.outputTokens : undefined)
+        const same = state.turn === c.turn
+        const fallback = same ? state.hookUsage : undefined
+        metrics.usage = c.usage ?? (c.sum && (c.requests ?? 0) >= (same ? state.hookRequests ?? 0 : 0) ? c.sum : fallback)
+        metrics.requests = c.requests ?? (same ? state.hookRequests || undefined : undefined)
+        metrics.partial = !c.usage && !!metrics.usage
+        metrics.outputTokens = metrics.usage?.output_tokens ?? c.output ?? (same ? metrics.outputTokens : undefined)
         if (c.ended) metrics.measuring = false
       }
       // Persist termination when Hooks are unavailable, even if the panel reopens in a later turn.
@@ -284,7 +332,11 @@ export function snapshot(store: Store, thread: string): Snapshot {
     cursors.delete(thread)
   }
   const { answer, delay } = readings
-  if (answer) {
+  metrics.history = metrics.history.filter(s => s.at >= Math.max(groupAt,readings.groupAt ?? 0))
+  if (answer && !(answer.model && metrics.model && answer.model !== metrics.model)) {
+    metrics.model ??= answer.model
+    metrics.tier ??= answer.tier
+    metrics.bodies = (readings.bodies?.length ? readings.bodies : [answer]).map(({ at,tokens,durationMs,speed }) => ({at,tokens,durationMs,speed}))
     const { at, tokens, durationMs, speed } = answer
     metrics.answer = { at, tokens, durationMs, speed }
     metrics.answerKind = answer.kind
@@ -295,5 +347,6 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.ttftKind = delay.kind
     metrics.ttftPrevious = metrics.reading !== 'ready' || delay.turn !== turn
   }
-  return { task: state.task, metrics, revision: state.revision }
+  return { task: state.task, metrics, revision: state.revision, settings, release: store.release(),
+    rejected: readings.rejectReason }
 }

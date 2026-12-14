@@ -21,6 +21,7 @@ function run() {
       }
       if (request) {
         meter(state, e, now)
+        if (state.turn === turn) state.hooksAt = now
       } else {
         if (state.turn && state.turn !== turn) return
         state.stopped = true
