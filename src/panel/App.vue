@@ -50,11 +50,10 @@ function navigate(next: string) {
     </div>
     <p v-if="link==='unbound'" class="warning" role="alert">面板绑定已失效，请从会话右侧重新打开。</p>
     <template v-if="tab==='概览'">
-      <ProgressList ref="list" :task="state.task" :settings="settings" :clock="clock">
-        <PetWorkshop v-if="settings.pets?.enabled" @locate="list?.locate($event)"/>
-      </ProgressList>
+      <ProgressList ref="list" :task="state.task" :settings="settings" :clock="clock"/>
       <SpeedMonitor :metrics="state.metrics" :rejected="state.rejected" :settings="settings" :task="state.task" :task-current="state.taskCurrent" :link="link" :clock="clock" @change="save"/>
       <TokenUsage v-if="settings.tokens" :metrics="state.metrics" @expand="navigate('统计')"/>
+      <PetWorkshop v-if="settings.pets?.enabled" @locate="list?.locate($event)"/>
     </template>
     <template v-else-if="tab==='统计'">
       <TokenUsage v-if="settings.tokens" :metrics="state.metrics" detailed/>

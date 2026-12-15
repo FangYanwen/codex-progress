@@ -1,15 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-progress",
-  "version": "1.3.0",
-  "description": "在当前会话右侧跟踪任务进度、请求计时、正文输出速度与 Token 用量，查看步骤耗时和插件开销。CodePals 宠物工坊会随任务进度制作收藏品。",
+  "version": "1.4.2",
+  "description": "在当前会话右侧跟踪任务进度、请求计时、正文输出速度与 Token 用量，查看步骤耗时和插件开销。CodePals 开发工作室根据任务步骤安排六位伙伴接力。",
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "任务进度与速度",
         "shortDescription": "在会话右侧追踪任务和 token/s",
-        "longDescription": "CodePals 宠物开发工坊提供六位伙伴、三种成长形态、专属作品和主题工位。可收起或关闭。保留进度同步、加权测速、用量和耗时、插件开销、自检和紧凑模式。数据保存在本机，更新检查默认手动。",
+        "longDescription": "单人能完成所有步骤，多人按步骤接力。近期工具操作和步骤标题驱动中文小屏。支持单人或组队、点名、加油、日夜切换与收起。任务、测速和统计保持独立。动画完全本地运行，不会调用其他模型。",
         "category": "Productivity",
         "brandColor": "#0DAD8B",
         "composerIcon": "./assets/icon.svg",

@@ -3,8 +3,6 @@ import { computed } from 'vue'
 import { type Snapshot } from '../../shared/types'
 import { durationOf, formatTime } from '../format'
 import { useWorkshop } from '../pets/context'
-import { pets } from '../pets/catalog'
-import Collectible from '../pets/Collectible.vue'
 const p = defineProps<{ snapshot: Snapshot; clock: number }>()
 const emit = defineEmits<{ stats: [] }>()
 const w = useWorkshop()
@@ -24,12 +22,8 @@ const last = computed(() => {
 </script>
 <template>
   <template v-if="w.state.pose === 'complete' && w.task">
-    <div v-if="w.binding" class="cp-piece-show">
-      <span><Collectible :piece="w.binding.pieceId" :animate="w.enabledMotion" /></span>
-    </div>
     <div class="cp-description">
-      <b>{{ w.binding ? pets[w.binding.pieceId].item : '任务' }} · 已完成</b
-      ><span>{{ w.state.done }} / {{ w.state.steps.length }} 步</span>
+      <b>任务已完成</b><span>{{ w.state.done }} / {{ w.state.steps.length }} 步</span>
     </div>
     <div class="cp-row" v-if="w.settings.timers && w.task.endedAt">
       <span>任务耗时</span><b>{{ formatTime(w.task.endedAt - w.task.startedAt) }}</b>
@@ -48,28 +42,6 @@ const last = computed(() => {
     <div class="cp-row" v-if="last">
       <span>最新正文 · 估算</span><b>{{ last.speed.toFixed(1) }} token/s</b>
     </div>
-    <template v-if="w.binding?.settled">
-      <h3>本次参与</h3>
-      <button
-        v-for="pet in w.binding.contributors"
-        :key="pet"
-        class="cp-row cp-link"
-        @click="w.view('growth', pet)"
-      >
-        <span>{{ pets[pet].name }} · Lv.{{ w.profile(pet).level }}</span
-        ><b>累计 {{ w.profile(pet).total }} 次 ›</b>
-      </button>
-      <button
-        class="cp-primary"
-        @click="w.view(w.collection.unlockedPieces.length === 6 ? 'family' : 'shelf')"
-      >
-        {{
-          w.collection.unlockedPieces.length === 6
-            ? '查看全家福'
-            : '查看收藏架 · ' + w.collection.unlockedPieces.length + '/6'
-        }}
-      </button>
-    </template>
     <button class="cp-link" @click="emit('stats')">查看任务统计 ›</button>
   </template>
   <p class="cp-note" v-else>任务状态已更新，请返回概览查看。</p>

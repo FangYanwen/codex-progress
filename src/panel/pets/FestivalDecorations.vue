@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { PetId } from '../../shared/pets'
 import { artwork, tile } from './art'
 import { festivalIds, festivals, type Festival } from './festivals'
 const props = defineProps<{
   holiday: Festival
-  pet: PetId
   complete?: boolean
   interactive?: boolean
   ambient?: boolean
@@ -31,7 +29,7 @@ function tap() {
 }
 </script>
 <template>
-  <span class="cp-festival" :data-festival="holiday" :class="{ 'cp-static': !ambient }">
+  <span class="cp-festival" :aria-hidden="!interactive || undefined" :data-festival="holiday" :class="{ 'cp-static': !ambient }">
     <span v-if="holiday === 'coder'" class="cp-rain" aria-hidden="true">
       <i
         v-for="i in 9"
@@ -70,7 +68,7 @@ function tap() {
     <span v-else-if="holiday === 'boat'" class="cp-current"></span>
     <span v-if="holiday === 'coder' && complete" class="cp-success">TASK COMPLETE</span>
     <button
-      v-if="!caught"
+      v-if="!caught" :tabindex="interactive ? 0 : -1"
       class="cp-fest-prop"
       :class="{ 'cp-bug': holiday === 'coder' }"
       :disabled="!interactive"

@@ -4,9 +4,15 @@ import type { BodyKind, Readings, Sample, Snapshot, Usage, Settings } from '../s
 import { codexHome, safeId, type Store } from './storage'
 import { count, sample, addUsage, usageOf } from './metrics'
 import { stopTask } from './lifecycle'
+import { panelTask } from './pets'
+import { ActivityTrace } from './activity'
+import { maxWaitMs } from '../shared/activity'
 
 interface AnswerWindow { start: number; end: number; turn: string; kind: BodyKind; counted: boolean }
 interface Cursor extends Readings {
+  trackOperations?: boolean
+  activity?: ActivityTrace
+  recent?: { turn: string; pos: number; seen?: number; trace?: ActivityTrace }
   rates: number[]
   rejected: number
   firstUsageAt?: number
@@ -101,10 +107,17 @@ function firstOutput(c: Cursor, time: number, kind: 'estimate' | 'upperBound') {
   c.delay = { turn: c.turn, at: time, ms: time - c.startedAt, kind }
 }
 
+function currentEvent(at: number, now = Date.now()) {
+  return at <= now + 1000 && now - at < maxWaitMs
+}
 function readLine(c: Cursor, thread: string, line: Buffer) {
-  // Skip wire messages and tool payloads. Only their top-level kind is needed to reject mixed samples.
+  // A bounded header is enough to pair shell IDs and reject mixed samples. Skip wire bodies.
   const prefix = line.toString('utf8', 0, 280)
   if (prefix.includes('"type":"response_item"')) {
+    if (c.verified && c.turn && !c.ended && c.activity && /"payload":\{"type":"(?:custom_tool|function)_call/.test(prefix)) {
+      const at = Date.parse(/"timestamp":"([^"]+)"/.exec(prefix)?.[1] ?? '')
+      if (currentEvent(at)) c.activity.wire(line.toString('utf8', 0, 768), at)
+    }
     if (c.verified && /"payload":\{"type":"(?:custom_tool_call|function_call|web_search_call|computer_call|image_generation_call)"/.test(prefix)) {
       c.mixed = true
       const ts = /"timestamp":"([^"]+)"/.exec(prefix)?.[1]
@@ -152,6 +165,8 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
     return
   }
   if (record.type !== 'event_msg') return
+  if (c.turn && !c.ended && c.activity && (!p.turn_id || p.turn_id === c.turn) &&
+      at >= (c.startedAt ?? 0) && currentEvent(at)) c.activity.event(p, at)
   switch (p.type) {
     case 'thread_settings_applied': {
       const settings = p.thread_settings
@@ -169,6 +184,7 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
       c.seen.clear()
       c.startedAt = at
       c.turn = safeId(p.turn_id) ? p.turn_id : undefined
+      c.activity = c.turn && c.trackOperations ? new ActivityTrace() : undefined
       c.output = c.window = undefined
       c.ended = c.firstRequestDone = c.mixed = false
       break
@@ -204,6 +220,7 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
     case 'task_aborted':
       if (!c.turn || p.turn_id !== c.turn) break
       c.ended = true
+      c.activity = undefined
       c.ends.push({turn: c.turn, at, interrupted: p.type !== 'task_complete'})
       if (c.ends.length > 64) c.ends.shift()
       if (count(p.time_to_first_token_ms) && p.time_to_first_token_ms > 0)
@@ -228,7 +245,41 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
 function cursor(file: string, settings: Settings, hint?: string): Cursor {
   return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [], rejected: 0, recentUsage: [] }
 }
-function advance(thread: string, settings: Settings, hint?: string) {
+// A long transcript may take many bounded metric reads to replay. While behind,
+// use a small, forward-only tail for the workshop. Require both IDs on every
+// item: unscoped wire records and inferred turn boundaries are unsafe here.
+function readRecent(c: Cursor, file: number, size: number, thread: string, turn: string, since: number) {
+  if (c.recent?.turn !== turn || size < c.recent.pos)
+    c.recent = { turn, pos: 0, trace: new ActivityTrace() }
+  const recent = c.recent
+  if (recent.seen === size || !recent.trace) return
+  recent.seen = size
+  const begin = Math.max(recent.pos, size - 128 * 1024)
+  const buf = Buffer.allocUnsafe(size - begin)
+  const n = readSync(file, buf, 0, buf.length, begin)
+  const bytes = buf.subarray(0, n)
+  let start = begin !== recent.pos ? bytes.indexOf(10) + 1 : 0
+  if (!start && begin !== recent.pos) return
+  const now = Date.now()
+  for (let end; (end = bytes.indexOf(10, start)) !== -1; start = end + 1) {
+    const header = bytes.toString('utf8', start, Math.min(end, start + 360))
+    if (!header.includes('"type":"event_msg"')) continue
+    let record
+    try { record = JSON.parse(bytes.toString('utf8', start, end)) } catch { continue }
+    const p = record?.payload
+    const at = Date.parse(record?.timestamp)
+    if (record?.type !== 'event_msg' || !p || !Number.isFinite(at) || at < since || (p.thread_id && p.thread_id !== thread)) continue
+    if ((p.type === 'task_started' && p.turn_id && p.turn_id !== turn) ||
+        (p.turn_id === turn && ['task_complete','task_aborted','turn_aborted'].includes(p.type))) {
+      recent.trace = undefined
+      break
+    }
+    if (p.thread_id === thread && p.turn_id === turn && currentEvent(at, now))
+      recent.trace.event(p, at)
+  }
+  recent.pos = begin + start
+}
+function advance(thread: string, settings: Settings, hint?: string, live?: {turn:string; since:number}) {
   let c = cursors.get(thread)
   if (!c || c.hint !== hint || c.filter !== settings.filter || c.days !== settings.days) {
     if (!hint && (lookup.get(thread) ?? 0) > Date.now()) return
@@ -250,6 +301,9 @@ function advance(thread: string, settings: Settings, hint?: string) {
       cursors.set(thread, c)
     }
     c.ino = ino
+    c.trackOperations = settings.pets.enabled
+    if (!c.trackOperations) c.activity = undefined
+    else if (c.turn && !c.ended) c.activity ??= new ActivityTrace()
     // Bound each poll, keep incomplete UTF-8 records intact, and never store raw lines in SQLite.
     const until = Math.min(size, c.pos + 8 * 1024 * 1024)
     while (c.pos < until) {
@@ -267,7 +321,14 @@ function advance(thread: string, settings: Settings, hint?: string) {
       if (b.length - start > 2 * 1024 * 1024) { c.skip = true; c.mixed = true }
       c.tail = c.skip ? Buffer.alloc(0) : Buffer.from(b.subarray(start))
     }
-    if (c.pos < size) return null
+    if (c.pos < size) {
+      if (c.verified && live) {
+        try { readRecent(c, file, size, thread, live.turn, live.since) }
+        catch { c.recent = undefined } // Optional feedback must never block metrics.
+      } else c.recent = undefined
+      return null
+    }
+    c.recent = undefined
     return c.verified ? c : undefined
   } finally { closeSync(file) }
 }
@@ -303,6 +364,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
   let state = store.read(thread, settings)
   let groupAt = 0
   let active: Cursor | undefined
+  let pendingTrace: ActivityTrace | undefined
   const metrics = state.metrics
   metrics.usage = state.hookUsage
   metrics.requests = state.hookRequests || undefined
@@ -310,7 +372,14 @@ export function snapshot(store: Store, thread: string): Snapshot {
   let turn = state.turn
   let readings = mergeReadings(settings, state.readings)
   try {
-    const c = advance(thread, settings, state.transcript)
+    const live = settings.pets.enabled && state.task && !state.task.endedAt && !state.stopped &&
+      state.taskTurn && (!state.turn || state.taskTurn === state.turn)
+      ? {turn:state.taskTurn, since:state.task.startedAt} : undefined
+    const c = advance(thread, settings, state.transcript, live)
+    if (c === null && live) {
+      const recent = cursors.get(thread)?.recent
+      if (recent?.turn === live.turn) pendingTrace = recent.trace
+    }
     metrics.reading = c === null ? 'pending' : c ? 'ready' : 'unavailable'
     if (c) {
       readings = mergeReadings(settings, readings, c)
@@ -393,7 +462,9 @@ export function snapshot(store: Store, thread: string): Snapshot {
   if (metrics.measuring && state.request && !state.stopped && state.turn === turn)
     metrics.requestStartedAt = state.request.start
   const taskCurrent = !state.taskTurn || !turn || state.taskTurn === turn
-  return { task: state.task, taskCurrent, overhead: state.overhead, metrics, revision: state.revision, settings, release: store.release(),
-    collection: settings.pets.enabled ? store.collection() : undefined,
+  const trace = metrics.reading === 'pending' ? pendingTrace : metrics.reading === 'ready' ? active?.activity : undefined
+  const activity = settings.pets.enabled && taskCurrent && state.task && !(state.stopped && state.turn === turn)
+    ? trace?.view(state.task, Date.now()) ?? null : null
+  return { task: panelTask(state.task), taskCurrent, activity, overhead: state.overhead, metrics, revision: state.revision, settings, release: store.release(),
     rejected: active?.rejected ? readings.rejectReason : undefined }
 }

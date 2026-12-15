@@ -1,16 +1,14 @@
 import { z } from 'zod'
-import { petIds, stages, stations } from '../shared/pets'
+import { petIds } from '../shared/pets'
 
 const bool = z.boolean()
-const pet = z.enum(petIds)
 const preferences = z.object({
-  enabled:bool, defaultPet:pet, display:z.enum(['expanded','collapsed']), workstation:z.enum(['auto',...stations]),
-  dayNight:bool, environmentAnimation:bool, showLevel:bool, levelUpAnimation:bool,
-  dialogue:bool, mouseInteraction:bool, easterEggs:bool, festivals:bool,
+  enabled:bool, display:z.enum(['expanded','collapsed']), lighting:z.enum(['auto','light','dark']),
+  members:z.array(z.enum(petIds)).min(1).max(6).refine(ids=>new Set(ids).size===ids.length,'不能重复点名'),
+  environmentAnimation:bool, dialogue:bool, mouseInteraction:bool, easterEggs:bool, festivals:bool,
 }).strict()
 export const petCommand = z.discriminatedUnion('type', [
-  z.object({type:z.literal('assign'), pet, taskId:z.string().max(80), startedAt:z.number().int().positive()}).strict(),
-  z.object({type:z.literal('stage'), pet, stage:z.enum(['auto',...stages])}).strict(),
+  z.object({type:z.literal('assign'), pet:z.enum(['auto',...petIds]), taskId:z.string().max(80), startedAt:z.number().int().positive()}).strict(),
   z.object({type:z.literal('preferences'), changes:preferences.partial()}).strict(),
 ])
 export const options = z.object({

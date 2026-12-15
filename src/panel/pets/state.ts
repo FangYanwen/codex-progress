@@ -1,9 +1,10 @@
 import type { Task } from '../../shared/types'
 import type { RuntimeState } from '../runtimeStatus'
-import { classify, jobNames } from './classifier'
+import { classify } from './classifier'
+import { jobs, type Job } from '../../shared/activity'
 
 // A successful *request* can still leave many steps unfinished. Only the plan owns completion.
-export function workshopState(task: Task | undefined, runtime: RuntimeState) {
+export function workshopState(task: Task | undefined, runtime: RuntimeState, operation?: Job) {
   const steps = task?.steps ?? []
   const active = steps.filter((s) => s.status === 'in_progress')
   const issues = steps.filter((s) => s.status === 'failed' || s.status === 'blocked')
@@ -34,8 +35,8 @@ export function workshopState(task: Task | undefined, runtime: RuntimeState) {
   if (steps.length && done === steps.length)
     return { ...base, pose: 'complete', label: '验收成果', targets: [], alert: false }
   if (active.length) {
-    const job = classify(active[0].title)
-    const label = jobNames[job] + (active.length > 1 ? ' · ' + active.length + ' 项' : '')
+    const job = (active.length === 1 && operation) || classify(active[0].title)
+    const label = jobs[job][0] + (active.length > 1 ? ' · ' + active.length + ' 项' : '')
     return { ...base, pose: job, label, targets: active, alert: false }
   }
   if (runtime === 'requesting' || runtime === 'waiting')

@@ -1,30 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref, watch, nextTick } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import type { Snapshot } from '../../shared/types'
 import { useWorkshop } from '../pets/context'
 import ControlIcon from '../pets/ControlIcon.vue'
 import PetPicker from './PetPicker.vue'
-import PetGrowth from './PetGrowth.vue'
-import WorkstationPicker from './WorkstationPicker.vue'
-import PetCollection from './PetCollection.vue'
 import PetReport from './PetReport.vue'
 import FestivalPreview from './FestivalPreview.vue'
-import FamilyPhoto from '../pets/FamilyPhoto.vue'
 defineProps<{ message: string; snapshot: Snapshot; clock: number }>()
 const emit = defineEmits<{ overview: []; stats: [] }>()
 const w = useWorkshop()
 const dialog = ref<HTMLDialogElement>()
 const titles = {
-  pick: '点名',
-  station: '选择主题工位',
-  shelf: '我的收藏架',
-  item: '建造进度',
-  family: '六位好伙伴',
-  growth: '我的宠物',
+  pick: '选择工作伙伴',
   festival: '节日彩蛋',
   report: '收工报告',
 }
 onMounted(() => dialog.value?.showModal())
+onBeforeUnmount(() => dialog.value?.close())
 watch(
   () => w.page,
   async () => {
@@ -69,10 +61,6 @@ function outside(e: MouseEvent) {
     <div class="cp-dialog-body">
       <p class="warning" v-if="message" role="alert">{{ message }}</p>
       <PetPicker v-if="w.page === 'pick'" />
-      <PetGrowth v-else-if="w.page === 'growth'" />
-      <WorkstationPicker v-else-if="w.page === 'station'" />
-      <PetCollection v-else-if="w.page === 'shelf' || w.page === 'item'" />
-      <FamilyPhoto v-else-if="w.page === 'family' && w.collection.unlockedPieces.length === 6" />
       <FestivalPreview
         v-else-if="w.page === 'festival'"
         @show="showOverview"

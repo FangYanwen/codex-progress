@@ -54,7 +54,6 @@ watch(() => [props.task?.id, current.value].join(':'), async () => {
         <span>{{ percent }}%</span>
       </div>
     </template>
-    <slot/>
     <template v-if="steps.length">
       <button class="fold" v-if="settings.collapse && done" @click="expanded=!expanded">{{expanded?'收起':'展开'}}已完成的 {{done}} 步</button>
       <ol v-if="shown.length" ref="list">

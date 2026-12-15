@@ -1,32 +1,22 @@
 <script setup lang="ts">
 const paths = {
-  pick: 'M6.5 10c0-2 1.6-3.6 3.5-3.6 2 0 3.5 1.6 3.5 3.6 0 1.8 2.8 2.3 2.8 4.5C16.3 18 12 16 10 16s-6.3 2-6.3-1.5c0-2.2 2.8-2.7 2.8-4.5ZM3.4 7.1c-2-1-2.7 2.5-.7 3.2 2.2.8 2.3-2.4.7-3.2Zm3.9-4C5 3 5.7 6.9 7.4 6.7c2.1-.1 1.6-3.6-.1-3.6Zm9.3 4c2-1 2.7 2.5.7 3.2-2.2.8-2.3-2.4-.7-3.2Zm-3.9-4c2.3-.1 1.6 3.8-.1 3.6-2.1-.1-1.6-3.6.1-3.6Z',
-  cheer:
-    'M9.3 3c.8 4.9 2.3 6.4 7.2 7.2-4.9.9-6.4 2.4-7.2 7.2-.9-4.8-2.4-6.3-7.2-7.2C6.9 9.4 8.4 7.9 9.3 3Zm6.3-1v4m-2-2h4',
-  station: 'M3 8h14M2 12V8l2-5h12l2 5v4H2Zm2 0v5m12-5v5M8 3V1.8h4V3',
-  shelf: 'M3 4 10 2l7 2v4H3Zm1 4v9h12V8M8 11h4M2 17h16',
-  fold: 'M5 10h10',
-  unfold: 'm4 7 6 6 6-6',
-  close: 'M5 5l10 10M15 5 5 15',
-  back: 'm12 4-6 6 6 6',
-  go: 'm7 5 5 5-5 5',
-  check: 'M3 10l5 5 9-10',
-  lock: 'M5 9h10v8H5zM7 9V6a3 3 0 1 1 6 0v3',
+  pick: 'M15 20v-1a6 6 0 0 0-12 0v1M9 4a3.6 3.6 0 1 1 0 7.2A3.6 3.6 0 0 1 9 4ZM16 5a3.3 3.3 0 0 1 0 6.3M17 14a5.2 5.2 0 0 1 4 5v1',
+  cheer: 'M11 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v5M16.5 4.5h5M5 18v4M3 20h4',
+  turn: 'M5 8.5c-1.75.8-2.6 2-2.6 3.5 0 3.1 4.3 5.4 9.6 5.4s9.6-2.3 9.6-5.4S17.3 6.6 12 6.6H9m3-3.5L8.2 6.6 12 10m0 4 3.8 3.4-3.8 3.5',
+  expand: 'M8 3H3v5m13-5h5v5M8 21H3v-5m13 5h5v-5',
+  restore: 'M3 8h5V3m13 5h-5V3M3 16h5v5m13-5h-5v5',
+  fold: 'M5 12h14',
+  unfold: 'M5 9l7 7 7-7',
+  close: 'M6 6l12 12M18 6 6 18',
+  check: 'M4 12.5 10 18 20 6',
+  festival: 'M3 9h18v4H3zM5 13v8h14v-8m-7-4v12M12 9c-5 0-7-1-7-3.4 0-3.9 6-3.6 7 3.4Zm0 0c5 0 7-1 7-3.4 0-3.9-6-3.6-7 3.4Z',
+  go: 'm9 5 7 7-7 7',
 }
 defineProps<{ name: keyof typeof paths }>()
 </script>
 <template>
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.55"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path :d="paths[name]" />
   </svg>
 </template>

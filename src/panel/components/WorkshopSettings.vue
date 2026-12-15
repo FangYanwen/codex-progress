@@ -1,114 +1,44 @@
 <script setup lang="ts">
-import { petIds, stations, stages, type PetId, type WorkstationId } from '../../shared/pets'
-import { pets, stationNames } from '../pets/catalog'
+import type { PetPreferences } from '../../shared/pets'
 import { useWorkshop } from '../pets/context'
 const w = useWorkshop()
-const groups = [
-  {
-    name: '主题工位',
-    items: [
-      ['dayNight', '昼夜变化'],
-      ['environmentAnimation', '环境动画'],
-    ],
-  },
-  {
-    name: '宠物成长',
-    items: [
-      ['showLevel', '显示宠物等级'],
-      ['levelUpAnimation', '升级动画'],
-    ],
-  },
-  {
-    name: '趣味互动',
-    items: [
-      ['dialogue', '显示趣味台词'],
-      ['mouseInteraction', '鼠标互动'],
-      ['easterEggs', '互动彩蛋'],
-      ['festivals', '自动节日装饰'],
-    ],
-  },
+const options = [
+  ['environmentAnimation', '环境动画'],
+  ['dialogue', '互动台词'],
+  ['mouseInteraction', '点击角色互动'],
+  ['easterEggs', '连续点击彩蛋'],
+  ['festivals', '自动节日装饰'],
 ] as const
-function selected(e: Event) {
-  return (e.target as HTMLSelectElement).value
-}
-function auto() {
-  const stage = w.collection.profiles[w.pet].selectedStage === 'auto' ? stages[w.growth.form] : 'auto'
-  void w.command({ type: 'stage', pet: w.pet, stage })
+function select(key: 'display' | 'lighting', event: Event) {
+  void w.configure({ [key]: (event.target as HTMLSelectElement).value } as Partial<PetPreferences>)
 }
 </script>
 <template>
   <section class="cp-settings">
-    <h2>宠物工坊</h2>
-    <label
-      >启用宠物工坊<input
-        type="checkbox"
-        role="switch"
-        :checked="w.prefs.enabled"
-        :disabled="w.busy"
-        @change="w.configure({ enabled: !w.prefs.enabled })"
-    /></label>
+    <h2>开发工作室</h2>
+    <label>启用工作室
+      <input type="checkbox" role="switch" :checked="w.prefs.enabled" :disabled="w.busy"
+        @change="w.configure({ enabled: !w.prefs.enabled })"/>
+    </label>
     <template v-if="w.prefs.enabled">
-      <label
-        >默认宠物<select
-          :value="w.prefs.defaultPet"
-          :disabled="w.busy"
-          @change="w.configure({ defaultPet: selected($event) as PetId })"
-        >
-          <option v-for="id in petIds" :value="id" :key="id">
-            {{ pets[id].name }} · {{ pets[id].species }}
-          </option>
-        </select></label
-      >
-      <label
-        >展示方式<select
-          :value="w.prefs.display"
-          :disabled="w.busy"
-          @change="w.configure({ display: selected($event) as 'collapsed' | 'expanded' })"
-        >
-          <option value="expanded">展开</option>
-          <option value="collapsed">收起</option>
-        </select></label
-      >
-      <div v-for="group in groups" :key="group.name" class="cp-subgroup">
-        <h3>{{ group.name }}</h3>
-        <label v-if="group.name === '主题工位'"
-          >工位选择<select
-            :value="w.prefs.workstation"
-            :disabled="w.busy"
-            @change="w.configure({ workstation: selected($event) as WorkstationId | 'auto' })"
-          >
-            <option value="auto">跟随宠物</option>
-            <option v-for="room in stations" :key="room" :value="room">{{ stationNames[room] }}</option>
-          </select></label
-        >
-        <label v-for="[k, title] in group.items" :key="k"
-          >{{ title }}
-          <input
-            type="checkbox"
-            role="switch"
-            :checked="w.prefs[k]"
-            :disabled="w.busy"
-            @change="w.configure({ [k]: !w.prefs[k] })"
-          />
-        </label>
-        <template v-if="group.name === '宠物成长'">
-          <label
-            >自动使用最新形态 · {{ pets[w.pet].name
-            }}<input
-              type="checkbox"
-              role="switch"
-              :checked="w.collection.profiles[w.pet].selectedStage === 'auto'"
-              :disabled="w.busy"
-              @change="auto"
-          /></label>
-          <button class="plain" @click="w.view('growth')">我的宠物 ›</button>
-        </template>
-      </div>
+      <label>展示方式
+        <select :value="w.prefs.display" :disabled="w.busy" @change="select('display',$event)">
+          <option value="expanded">展开</option><option value="collapsed">收起</option>
+        </select>
+      </label>
+      <label>办公室光照
+        <select :value="w.prefs.lighting" :disabled="w.busy" @change="select('lighting',$event)">
+          <option value="auto">跟随面板主题</option><option value="light">日间</option><option value="dark">夜间</option>
+        </select>
+      </label>
+      <label v-for="[key,title] in options" :key="key">{{ title }}
+        <input type="checkbox" role="switch" :checked="w.prefs[key]"
+          :disabled="w.busy || (key==='easterEggs' && !w.prefs.mouseInteraction)"
+          @change="w.configure({ [key]: !w.prefs[key] })"/>
+      </label>
+      <button class="plain" @click="w.view('pick')">选择伙伴 · {{ w.prefs.members.length }} 人 ›</button>
       <button class="plain" @click="w.view('festival')">节日预览 ›</button>
-      <button class="plain" @click="w.view('shelf')">
-        我的收藏架 {{ w.collection.unlockedPieces.length }}/6 ›
-      </button>
+      <p class="helper">工作室显示在概览底部。角色根据当前步骤在本机分工，不切换模型。关闭「显示动画」后保留静态画面。</p>
     </template>
-    <p class="helper">成长与收藏只保存在本机，关闭工坊或清理任务历史都会保留。</p>
   </section>
 </template>

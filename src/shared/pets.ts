@@ -1,68 +1,42 @@
-// These IDs are persisted. Display names, illustrations and dialogue stay in the panel bundle.
-export const petIds = ['dragon', 'rabbit', 'fox', 'mushroom', 'whale', 'robotCat'] as const
-export const stations = ['steam', 'library', 'sky', 'forest', 'ocean', 'cyber'] as const
-export const stages = ['baby', 'advanced', 'mature'] as const
+// Member order is also the texture index. Old animal names stay confined to
+// the preference reader, so existing settings are usable without a migration.
+export const petIds = ['deepseek','gpt','claude','gemini','grok','qwen'] as const
 export type PetId = (typeof petIds)[number]
-export type WorkstationId = (typeof stations)[number]
-export type PetStage = (typeof stages)[number]
-export const thresholds = [0, 1, 3, 5, 8, 12, 18, 25, 40, 60] as const
-export function levelAt(count: number) {
-  return thresholds.filter((t) => count >= t).length
-}
-export const stageAt = (level: number) => (level >= 8 ? 2 : level >= 4 ? 1 : 0)
-
+export const crew: PetId[] = ['gpt','claude','gemini','deepseek','grok','qwen']
 export interface PetPreferences {
   enabled: boolean
-  defaultPet: PetId
-  display: 'expanded' | 'collapsed'
-  workstation: WorkstationId | 'auto'
-  dayNight: boolean
+  members: PetId[]
+  display: 'expanded'|'collapsed'
+  lighting: 'auto'|'light'|'dark'
   environmentAnimation: boolean
-  showLevel: boolean
-  levelUpAnimation: boolean
   dialogue: boolean
   mouseInteraction: boolean
   easterEggs: boolean
   festivals: boolean
 }
 export const petDefaults: PetPreferences = {
-  enabled: true,
-  defaultPet: 'dragon',
-  display: 'expanded',
-  workstation: 'auto',
-  dayNight: true,
-  environmentAnimation: true,
-  showLevel: true,
-  levelUpAnimation: true,
-  dialogue: true,
-  mouseInteraction: true,
-  easterEggs: true,
-  festivals: true,
+  enabled: true, members: [...crew], display: 'expanded', lighting: 'auto',
+  environmentAnimation: true, dialogue: true, mouseInteraction: true, easterEggs: true, festivals: true,
 }
-export interface PetProfile {
-  completedTasks: number
-  selectedStage: PetStage | 'auto'
+const legacy: Record<string,PetId> = {
+  dragon:'gpt', rabbit:'claude', fox:'gemini', whale:'deepseek', robotCat:'grok', mushroom:'qwen',
 }
-export interface PetWorkshop {
-  originalPet: PetId
-  currentPet: PetId
-  pieceId: PetId
-  contributors: PetId[]
-  settled: boolean
+export function isPet(value: unknown): value is PetId {
+  return typeof value === 'string' && petIds.includes(value as PetId)
 }
-export interface PetCollection {
-  profiles: Record<PetId, PetProfile>
-  unlockedPieces: PetId[]
-}
-export function emptyCollection(): PetCollection {
-  return {
-    profiles: Object.fromEntries(
-      petIds.map((id) => [id, { completedTasks: 0, selectedStage: 'auto' }])
-    ) as Record<PetId, PetProfile>,
-    unlockedPieces: [],
-  }
+export function studioPreferences(saved?: Partial<PetPreferences> & {defaultPet?:string}): PetPreferences {
+  const s = { ...petDefaults, members:[...crew] }
+  if (!saved) return s
+  const first = legacy[saved.defaultPet ?? '']
+  const selected = Array.isArray(saved.members) ? [...new Set(saved.members.filter(isPet))] : []
+  if (selected.length) s.members = selected
+  else if (isPet(first)) s.members = [first,...crew.filter(id=>id!==first)]
+  if (saved.display === 'collapsed') s.display = 'collapsed'
+  if (saved.lighting === 'light'||saved.lighting === 'dark') s.lighting = saved.lighting
+  for (const k of ['enabled','environmentAnimation','dialogue','mouseInteraction','easterEggs','festivals'] as const)
+    if (typeof saved[k] === 'boolean') s[k] = saved[k]
+  return s
 }
 export type PetAction =
-  | { type: 'assign'; taskId: string; startedAt: number; pet: PetId }
-  | { type: 'stage'; pet: PetId; stage: PetStage | 'auto' }
-  | { type: 'preferences'; changes: Partial<PetPreferences> }
+  | {type:'assign'; taskId:string; startedAt:number; pet:PetId|'auto'}
+  | {type:'preferences'; changes:Partial<PetPreferences>}

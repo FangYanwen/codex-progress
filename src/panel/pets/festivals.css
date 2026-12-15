@@ -9,13 +9,12 @@
   pointer-events: none;
 }
 .cp-fest-prop,
-.cp-lantern,
-.cp-trophy {
+.cp-lantern {
   position: absolute;
   display: block;
   bottom: 8%;
   left: 3%;
-  height: 35%;
+  height: 23%;
   aspect-ratio: 1;
   background-size: 400% 300% !important;
   background-repeat: no-repeat;
@@ -49,7 +48,7 @@
   left: auto;
   right: 1%;
   top: 27%;
-  height: 35%;
+  height: 23%;
   transform-origin: top;
   animation: cp-sway 3.3s ease-in-out alternate infinite;
   pointer-events: none;
@@ -64,10 +63,6 @@
 [data-festival='lantern'] .cp-fest-prop > span {
   animation: cp-sway 3s ease-in-out infinite alternate;
   transform-origin: top;
-}
-.cp-offer {
-  animation: cp-gift 3.1s ease-in-out infinite;
-  transform-origin: 80px 88px;
 }
 .cp-rain i,
 .cp-snow i {
@@ -91,8 +86,8 @@
   border-radius: 100%;
 }
 .cp-scene .cp-bug {
-  height: 30%;
-  left: 51%;
+  height: 18%;
+  left: 70%;
   bottom: 5%;
   border-radius: 50%;
 }
@@ -118,8 +113,8 @@
 .cp-moon {
   position: absolute;
   right: 5%;
-  top: 27%;
-  height: 31%;
+  top: 13%;
+  height: 20%;
   aspect-ratio: 1;
   border-radius: 50%;
   box-shadow: 0 0 22px 3px #ffc874;
@@ -142,15 +137,7 @@
 }
 @keyframes cp-fall {
   100% {
-    transform: translate(5px, 220px);
-  }
-}
-@keyframes cp-gift {
-  34% {
-    transform: translate(4px, -6px) rotate(8deg);
-  }
-  63% {
-    transform: rotate(-6deg);
+    transform: translate(5px, var(--snow-fall, 390px));
   }
 }
 @keyframes cp-scurrying {

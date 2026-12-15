@@ -38,17 +38,16 @@ export function useProgress() {
     try {
       const data = await action('progress_settings',pet ? {pet} : {patch})
       if (state.value) {
-        const { settings, task, collection } = data as Partial<Snapshot>
+        const { settings, task } = data as Partial<Snapshot>
         const old = state.value
         if (settings) state.value = { ...old, settings }
-        else if (collection) state.value = { ...old, collection }
         else if (task && old.task?.id === task.id && old.task.startedAt === task.startedAt && old.task.updatedAt === task.updatedAt)
           state.value = { ...old, task }
       }
       theme()
       visibility(true)
       return true
-    } catch { message.value = pet ? '未能更新工坊，请检查任务状态和连接。' : '未能保存，检查连接后重试。' }
+    } catch { message.value = pet ? '未能更新工作室，请检查任务状态和连接。' : '未能保存，检查连接后重试。' }
     finally { saving.value = false }
   }
   async function diagnose() {
@@ -106,10 +105,10 @@ export function useProgress() {
         const p = reply.patch
         // Replace whole groups, so absent optional fields cannot leak from an old reading.
         state.value = {
-          ...(p.progress ?? { task:old.task, taskCurrent:old.taskCurrent, revision:old.revision }),
+          ...(p.progress ?? { task:old.task, taskCurrent:old.taskCurrent, revision:old.revision, activity:old.activity }),
           ...(p.readings ?? { metrics:old.metrics, rejected:old.rejected }),
           settings:p.settings ?? old.settings,
-          ...(p.statistics ?? { overhead:old.overhead, release:old.release, collection:old.collection }),
+          ...(p.statistics ?? { overhead:old.overhead, release:old.release }),
         }
       } else if (!reply.unchanged || !old || !fingerprint) throw Error('missing snapshot')
       if (!reply.unchanged) fingerprint = reply.fingerprint

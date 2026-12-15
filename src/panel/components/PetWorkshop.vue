@@ -1,232 +1,128 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { stages } from '../../shared/pets'
+import { computed, onBeforeUnmount, ref, nextTick, watch } from 'vue'
 import { useWorkshop } from '../pets/context'
-import { pets, stageNames, stationNames } from '../pets/catalog'
-import { say } from '../pets/dialogues'
-import { festivals } from '../pets/festivals'
-import { phaseAt } from '../pets/construction'
+import { pets } from '../pets/catalog'
 import { useReactions } from '../pets/interactions'
+import { festivals } from '../pets/festivals'
 import ControlIcon from '../pets/ControlIcon.vue'
-import PetScene from '../pets/PetScene.vue'
-import Actor from '../pets/Actor.vue'
-const emit = defineEmits<{ locate: [id: string] }>()
+import OfficeScene from '../pets/OfficeScene.vue'
+
+const emit = defineEmits<{ locate:[id:string] }>()
 const w = useWorkshop()
-const { effect, play, cancel, pat, resetTouches } = useReactions()
-const minimized = computed(() => w.prefs.display === 'collapsed')
-const here = computed(() => !minimized.value && w.active && !w.page)
-const ready = computed(() => here.value && !w.state.alert)
-const profile = computed(() => pets[w.pet])
-const reaction = computed(() => (ready.value ? effect.value : ''))
-const growing = computed(() => reaction.value === 'level' || reaction.value === 'grow')
-const bubble = computed(() => {
-  if (!w.prefs.dialogue || !reaction.value) return
-  return say(w.pet, reaction.value, w.holiday)
+const room = ref<InstanceType<typeof OfficeScene>>()
+const box = ref<HTMLElement>()
+const expanded = ref(false)
+const folded = computed(() => w.prefs.display === 'collapsed')
+const complete = computed(() => w.state.pose === 'complete')
+const targets = computed(() => w.state.targets)
+const { effect, play, pat, cancel, resetTouches } = useReactions()
+const partner = computed(() => pets[w.pet])
+const locked = computed(() => w.state.alert || !!w.page)
+const title = computed(() => w.assigned ? '本次点名' : '自动分工')
+const hint = computed(() => {
+  if (complete.value) return '查看收工报告'
+  if (w.state.alert || !w.target) return w.target?.title ?? w.state.label
+  const source = w.operation ? '近期工具操作' : '根据步骤推断'
+  return source + ' · ' + w.state.label + '\n' + w.target.title + '\n点击定位步骤，小屏为动作示意'
 })
-const caption = computed(() =>
-  w.preview ? '预览 · ' + festivals[w.preview][0] : bubble.value || w.state.label
-)
-const previousForm = ref<number>()
-const form = computed(() =>
-  reaction.value === 'grow' && previousForm.value !== undefined ? previousForm.value : w.growth.form
-)
-const target = ref(0)
-const canLocate = computed(() => !!w.state.targets.length || w.state.pose === 'complete')
-function locate() {
-  if (w.state.pose === 'complete') {
-    w.view('report')
-    return
+const line = computed(() => {
+  if (!effect.value || !w.prefs.dialogue || locked.value) return ''
+  switch (effect.value) {
+    case 'cheer': return partner.value.cheer
+    case 'pet': return '好啦，摸到啦。'
+    case 'trick': return '转一圈，再出发！'
+    case 'catch': return '小虫抓到了！'
+    case 'greet': return w.holiday ? festivals[w.holiday][0] + '快乐！' : '你好呀！'
+    default: return ''
   }
-  const next = w.state.targets[target.value++ % w.state.targets.length]
-  if (next) emit('locate', next.id)
+})
+watch(effect, name => { if (name && !locked.value) room.value?.cue(name) })
+watch([() => w.key, () => w.pet, locked, folded, () => w.active], () => { cancel(); resetTouches() })
+function pet() {
+  if (w.prefs.mouseInteraction && !locked.value) pat(w.prefs.easterEggs)
 }
-const toggle = () => w.configure({ display: minimized.value ? 'expanded' : 'collapsed' })
-function activate() {
-  if (w.state.alert) locate()
-  else if (w.preview) {
-    w.preview = undefined
-    cancel()
-  } else if (growing.value) cancel()
-  else if (canLocate.value) locate()
-  else w.view('growth')
+async function locate() {
+  if (complete.value) return w.view('report')
+  if (targets.value[0]) {
+    expanded.value = false
+    await nextTick()
+    emit('locate',targets.value[0].id)
+  }
 }
-const controls = [
-  { icon: 'pick', name: '点名' },
-  { icon: 'cheer', name: '加油' },
-  { icon: 'station', name: '工位' },
-  { icon: 'shelf', name: '收藏' },
-] as const
-function click(control: (typeof controls)[number]['icon']) {
-  if (control === 'cheer') {
-    if (ready.value && !growing.value) play('cheer')
-  } else w.view(control)
+function collapse() {
+  expanded.value = false
+  void w.configure({display:folded.value ? 'expanded' : 'collapsed'})
 }
-function touch() {
-  if (!ready.value || growing.value) return
-  pat(w.prefs.easterEggs && w.growth.level >= 7)
+function keydown(e:KeyboardEvent) {
+  if (w.page) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    expanded.value = false
+  }
 }
-watch(
-  () => w.state.targets.map((s) => s.id).join(','),
-  () => {
-    target.value = 0
+function unlock() {
+  window.removeEventListener('keydown', keydown)
+  document.documentElement.removeAttribute('data-studio')
+  for (const el of suppressed) el.inert = false
+  suppressed.clear()
+}
+const suppressed = new Set<HTMLElement>()
+let scrollBeforeZoom = 0
+watch(expanded, async full => {
+  if (!full) unlock()
+  else {
+    scrollBeforeZoom = window.scrollY
+    for (const other of box.value?.parentElement?.children ?? []) {
+      if (other instanceof HTMLElement && other !== box.value && !other.inert && other.tagName !== 'DIALOG') {
+        suppressed.add(other)
+        other.inert = true
+      }
+    }
+    document.documentElement.setAttribute('data-studio','')
+    window.addEventListener('keydown',keydown)
   }
-)
-watch([() => w.pet, () => w.key], resetTouches)
-watch(ready, (v) => {
-  if (!v) {
-    cancel()
-    resetTouches()
-  }
+  await nextTick()
+  if (!full) window.scrollTo({top:scrollBeforeZoom,behavior:'instant'})
+  box.value?.querySelector<HTMLButtonElement>('.cp-zoom')?.focus({preventScroll:true})
 })
-watch(
-  () => w.enabledMotion,
-  (v) => {
-    if (!v && growing.value) cancel()
-  }
-)
-watch(
-  () => w.preview,
-  (holiday) => {
-    if (holiday && ready.value) play('greet')
-  }
-)
-watch(
-  () => w.period,
-  (p) => {
-    if (p === 'dawn' && ready.value && w.state.pose === 'idle') play('stretch')
-  }
-)
-// Replay only on a live edge. A reload creates no level-up or delivery event.
-const edge = () => ({
-  key: w.key,
-  pet: w.pet,
-  done: w.state.done,
-  complete: w.state.pose === 'complete',
-  level: w.growth.level,
-  stage: w.growth.stage,
-  form: w.growth.form,
-  settled: w.binding?.settled,
-})
-// Stable across a full snapshot, metric tick or unrelated collection update.
-// A fresh object on every heartbeat would cancel an in-progress transformation.
-const event = computed<ReturnType<typeof edge>>((old) => {
-  const next = edge()
-  if (old && Object.entries(next).every(([k, v]) => v === old[k as keyof typeof next])) return old
-  return next
-})
-watch(event, (n, o, cleanup) => {
-  if (!ready.value) return
-  if (n.key !== o.key || n.pet !== o.pet) {
-    if (n.key || n.pet !== o.pet) play('arrive')
-    else cancel()
-    return
-  }
-  if (!n.key) return
-  if (n.complete && !o.complete) {
-    if (
-      n.settled &&
-      !o.settled &&
-      n.level > o.level &&
-      w.binding?.contributors.includes(n.pet) &&
-      w.prefs.levelUpAnimation &&
-      w.enabledMotion
-    ) {
-      if (n.stage > o.stage && n.form !== o.form) {
-        previousForm.value = o.form
-        play('grow')
-        const swap = setTimeout(() => {
-          previousForm.value = undefined
-        }, 1250)
-        cleanup(() => {
-          clearTimeout(swap)
-          previousForm.value = undefined
-        })
-      } else play('level')
-    } else play('deliver')
-  } else if (n.done > o.done) play('finish')
-})
+watch(folded, v => { if (v) expanded.value = false })
+onBeforeUnmount(unlock)
 </script>
 <template>
-  <div class="cp-workshop" :class="{ 'cp-mini': minimized }" role="group" aria-label="宠物开发工坊">
-    <template v-if="minimized">
-      <button class="cp-mini-name" @click="w.view('growth')">
-        <span class="cp-portrait"><Actor :pet="w.pet" :form="w.growth.form" still /></span>
-        {{ profile.name }} <small v-if="w.prefs.showLevel">Lv.{{ w.growth.level }}</small>
-      </button>
-      <button class="cp-mini-state" @click="activate">{{ w.state.label }}</button>
-      <button class="cp-fold" aria-label="展开工坊" :disabled="w.busy" @click="toggle">
-        <ControlIcon name="unfold" />
-      </button>
-    </template>
-    <template v-else>
-      <PetScene
-        :key="w.key"
-        :pet="w.pet"
-        :form="form"
-        :station="w.room"
-        :level="w.growth.level"
-        :pose="w.state.pose"
-        :effect="reaction"
-        :period="w.period"
-        :holiday="w.holiday"
-        :piece="w.binding?.pieceId"
-        :phase="phaseAt(w.state.percent)"
-        :animated="w.enabledMotion"
-        :paused="!here"
-        :ambient="w.prefs.environmentAnimation"
-        :eggs="w.prefs.easterEggs"
-        :interactive="w.prefs.mouseInteraction"
-        :alert="w.state.alert"
-        can-open
-        @pat="touch"
-        @catch="play('catch')"
-        @greet="play('greet')"
-        @item="w.view('item')"
-        @help="locate"
-      >
-        <button
-          class="cp-tag cp-name"
-          :title="profile.name + ' · ' + stationNames[w.room] + ' · 成长记录'"
-          @click="w.view('growth')"
-        >
-          {{ profile.name }} <small v-if="w.prefs.showLevel">Lv.{{ w.growth.level }}</small>
+  <section ref="box" class="cp-studio" :class="{ 'cp-full':expanded,'cp-folded':folded,'cp-static':!w.enabledMotion }"
+    aria-label="开发工作室" :role="expanded ? 'dialog' : undefined" :aria-modal="expanded || undefined">
+    <div class="cp-inner">
+      <div class="cp-heading">
+        <h2>开发工作室</h2>
+        <button class="cp-state" :class="{'cp-warn':w.state.alert, 'cp-finished':complete}"
+          :title="hint"
+          :disabled="!complete && !targets.length" @click="locate">
+          <span>{{ partner.name }} · {{ w.state.label }}</span>
+          <ControlIcon v-if="complete || targets.length" name="go" />
         </button>
-        <button
-          class="cp-tag cp-call"
-          :class="{ 'cp-preview': w.preview }"
-          :title="w.preview && !w.state.alert ? '结束预览' : (w.state.targets[0]?.title ?? w.state.label)"
-          @click="activate"
-        >
-          <span>{{ w.state.alert ? w.state.label : caption }}</span>
-          <ControlIcon v-if="w.preview && !w.state.alert" name="close" />
-          <ControlIcon v-else-if="canLocate && !bubble" name="go" />
+        <button v-if="!folded" class="cp-zoom" :aria-label="expanded?'恢复工作室':'放大工作室'"
+          :title="expanded?'恢复工作室 (Esc)':'放大工作室'" @click="expanded=!expanded">
+          <ControlIcon :name="expanded?'restore':'expand'"/>
         </button>
-        <button class="cp-tag cp-fold" aria-label="收起工坊" :disabled="w.busy" @click="toggle">
-          <ControlIcon name="fold" />
-        </button>
-        <button v-if="growing" class="cp-unlock" aria-label="跳过升级动画" @click="cancel">
-          <b>{{
-            reaction === 'grow'
-              ? '已成长至' + stageNames[stages[w.growth.stage]]
-              : 'Lv.' + w.growth.level + ' · 升级啦'
-          }}</b>
-          <span>{{ w.growth.rewards[w.growth.level - 1] }} · 跳过</span>
-        </button>
-      </PetScene>
-      <div class="cp-toolbar">
-        <button
-          v-for="x in controls"
-          :key="x.icon"
-          @click="click(x.icon)"
-          :disabled="x.icon === 'cheer' && (!ready || growing)"
-        >
-          <ControlIcon :name="x.icon" />{{ x.name }}
-          <i
-            v-if="x.icon === 'shelf' && w.binding?.settled && w.state.pose === 'complete'"
-            aria-hidden="true"
-          ></i>
+        <button v-if="!expanded" :aria-label="folded?'展开工作室':'收起工作室'" :aria-expanded="!folded"
+          :disabled="w.busy" :title="folded?'展开工作室':'收起工作室'" @click="collapse">
+          <ControlIcon :name="folded?'unfold':'fold'"/>
         </button>
       </div>
-    </template>
-  </div>
+      <div v-if="!folded" class="cp-body">
+        <OfficeScene ref="room" :line="line" @pet="pet" @holiday="play($event)" />
+        <div class="cp-controls">
+          <button @click="w.view('pick')" :title="title+' · '+partner.name"><ControlIcon name="pick"/>点名</button>
+          <button @click="play('cheer')" :disabled="locked || (!w.enabledMotion && !w.prefs.dialogue)">
+            <ControlIcon name="cheer"/>加油
+          </button>
+          <button @click="play('turn')" :disabled="locked || !w.enabledMotion"
+            :title="w.enabledMotion ? '转一圈' : '已关闭动画或系统启用了减少动态效果'"><ControlIcon name="turn"/>转身</button>
+          <button @click="w.view('festival')" :class="{'cp-previewing':w.preview}">
+            <ControlIcon name="festival"/>{{ w.preview ? '预览中' : '节日' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
 </template>

@@ -107,9 +107,9 @@ button { border:0; padding:6px 9px; font:inherit; background:var(--soft); cursor
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after {animation:none!important; transition:none!important; scroll-behavior:auto!important} }
 
-nav { display:flex; gap:22px; border-bottom:1px solid var(--line); margin:-6px 0 16px; align-items:center }
+nav { display:flex; gap:6px; border-bottom:1px solid var(--line); margin:-6px 0 16px; align-items:center }
 nav button,.plain,.fold { background:none; color:var(--secondary); padding:8px 0; font-size:13px; font-weight:550 }
-nav button { position:relative; font-size:14px; padding:10px 1px 12px }
+nav button { position:relative; font-size:14px; padding:10px 9px 12px }
 nav [aria-pressed=true],.plain,.fold { color:var(--live) }
 nav [aria-pressed=true]:not(.gear)::after { content:""; height:2px; border-radius:4px; position:absolute; left:0; right:0; bottom:-1px; background:var(--mint) }
 .gear { margin-left:auto; display:flex; padding:7px; border-radius:8px }

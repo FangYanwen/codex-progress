@@ -111,10 +111,10 @@ server.registerTool('progress_status', {
 const sections = ['progress','readings','settings','statistics'] as const
 function panelReply(data: Snapshot, since?: string): PanelReply {
   const parts: SnapshotParts = {
-    progress: {task:data.task, taskCurrent:data.taskCurrent, revision:data.revision},
+    progress: {task:data.task, taskCurrent:data.taskCurrent, revision:data.revision, activity:data.activity ?? null},
     readings: {metrics:data.metrics,rejected:data.rejected},
     settings: data.settings ?? defaults,
-    statistics: {overhead:data.overhead, release:data.release, collection:data.collection},
+    statistics: {overhead:data.overhead, release:data.release},
   }
   const hashes = sections.map(k => createHash('sha256').update(version).update(JSON.stringify(parts[k])).digest('hex').slice(0,16))
   const fingerprint = hashes.join('.')
