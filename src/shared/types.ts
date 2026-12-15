@@ -1,10 +1,11 @@
-import { petDefaults, type PetCollection, type PetWorkshop } from './pets'
+import type { Operation } from './activity'
+import { petDefaults, type PetId } from './pets'
 export const states = ['pending','in_progress','completed','blocked','failed','interrupted'] as const
 export type StepStatus = typeof states[number]
 export interface StepInput { id: string; title: string; status: StepStatus; reason?: string }
 export interface Step extends StepInput { elapsedMs?: number; runningSince?: number; startedAt?: number; endedAt?: number }
 export interface Task {
-  workshop?: PetWorkshop
+  assignedPet?: PetId
   id: string
   steps: Step[]
   startedAt: number
@@ -14,7 +15,7 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.3.0'
+export const version = '1.4.2'
 export const defaults = {
   pets: petDefaults,
   autoOpen: true, timers: true, collapse: false, animation: true,
@@ -82,21 +83,21 @@ export interface Overhead {
   estimate?: number
 }
 export interface Snapshot {
-  collection?: PetCollection
   settings?: Settings
   rejected?: Health['rejected']
   release?: Release
   task?: Task
   taskCurrent?: boolean
+  activity?: Operation | null
   overhead?: Overhead
   metrics: Metrics
   revision: number
 }
 export interface SnapshotParts {
-  progress: Pick<Snapshot,'task'|'taskCurrent'|'revision'>
+  progress: Pick<Snapshot,'task'|'taskCurrent'|'revision'|'activity'>
   readings: Pick<Snapshot,'metrics'|'rejected'>
   settings: Settings
-  statistics: Pick<Snapshot,'overhead'|'release'|'collection'>
+  statistics: Pick<Snapshot,'overhead'|'release'>
 }
 export interface PanelReply {
   snapshot?: Snapshot

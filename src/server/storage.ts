@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, basename } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
-import { emptyCollection, petDefaults, type PetPreferences, type PetCollection } from '../shared/pets'
+import { studioPreferences, isPet, type PetPreferences } from '../shared/pets'
 import { defaults, type Release, type Settings, type Usage, emptyMetrics, type Readings, type Snapshot } from '../shared/types'
 
 export interface State extends Snapshot {
@@ -44,7 +44,6 @@ export class Store {
       'CREATE INDEX IF NOT EXISTS panels_thread ON panels(thread,seen);' +
       'CREATE TABLE IF NOT EXISTS prefs (id INTEGER PRIMARY KEY, settings TEXT, release TEXT, checked INTEGER DEFAULT 0);' +
       'INSERT OR IGNORE INTO prefs(id) VALUES(1);' +
-      'CREATE TABLE IF NOT EXISTS pet_collection (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);' +
       'CREATE TABLE IF NOT EXISTS maintenance (id INTEGER PRIMARY KEY, last INTEGER NOT NULL);'
     )
     const now = Date.now()
@@ -62,17 +61,9 @@ export class Store {
     // Keep the per-request hook process free of UI and validation libraries.
     try {
       const saved = row?.settings ? JSON.parse(String(row.settings)) : {}
-      return { ...defaults, ...saved, pets:{ ...petDefaults, ...saved.pets } }
+      return { ...defaults, ...saved, pets:studioPreferences(saved.pets) }
     }
     catch { return { ...defaults } }
-  }
-  collection(): PetCollection {
-    const row = this.db.prepare('SELECT data FROM pet_collection WHERE id=1').get()
-    return row ? JSON.parse(String(row.data)) : emptyCollection()
-  }
-  writeCollection(collection: PetCollection) {
-    this.db.prepare('INSERT INTO pet_collection VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data')
-      .run(JSON.stringify(collection))
   }
   configure(patch: Partial<Settings>, petPatch?: Partial<PetPreferences>) {
     this.db.exec('BEGIN IMMEDIATE')
@@ -80,7 +71,12 @@ export class Store {
       const old = this.settings()
       const next = { ...old, ...patch }
       if (petPatch) next.pets = { ...old.pets, ...petPatch }
-      this.db.prepare('UPDATE prefs SET settings=? WHERE id=1').run(JSON.stringify(next))
+      // Retain keys that only v1.3 understands without sending them back to the UI.
+      const raw = this.db.prepare('SELECT settings FROM prefs WHERE id=1').get()?.settings
+      let previous: Record<string, unknown> = {}
+      try { previous = JSON.parse(String(raw ?? '{}'))?.pets ?? {} } catch { /* replace invalid settings */ }
+      this.db.prepare('UPDATE prefs SET settings=? WHERE id=1')
+        .run(JSON.stringify({ ...next, pets:{...previous,...next.pets} }))
       if (next.days < old.days) this.purge()
       this.db.exec('COMMIT')
       return next
@@ -114,6 +110,7 @@ export class Store {
   read(thread: string, settings = this.settings()): State {
     const row = this.db.prepare('SELECT state FROM threads WHERE id=?').get(thread)
     const state: State = row ? JSON.parse(String(row.state)) : { revision: 0, metrics: emptyMetrics() }
+    if (state.task?.assignedPet != null && !isPet(state.task.assignedPet)) delete state.task.assignedPet
     const cutoff = Date.now() - settings.days * day
     if (state.readings) {
       const r = state.readings

@@ -1,0 +1,154 @@
+.cp-festival,
+.cp-snow,
+.cp-garland,
+.cp-rain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cp-fest-prop,
+.cp-lantern {
+  position: absolute;
+  display: block;
+  bottom: 8%;
+  left: 3%;
+  height: 23%;
+  aspect-ratio: 1;
+  background-size: 400% 300% !important;
+  background-repeat: no-repeat;
+  pointer-events: auto;
+  border: 0;
+  background-color: transparent;
+}
+.cp-fest-prop > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-size: 400% 300%;
+  background-repeat: no-repeat;
+}
+.cp-fest-prop {
+  z-index: 3;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  filter: drop-shadow(0 2px 2px #231a4277);
+}
+.cp-fest-prop:hover:not(:disabled) {
+  background-color: transparent;
+  filter: brightness(1.16) drop-shadow(0 1px 4px #ffd168);
+}
+.cp-fest-prop:disabled {
+  pointer-events: none;
+  opacity: 1;
+}
+.cp-lantern {
+  left: auto;
+  right: 1%;
+  top: 27%;
+  height: 23%;
+  transform-origin: top;
+  animation: cp-sway 3.3s ease-in-out alternate infinite;
+  pointer-events: none;
+}
+[data-festival='spring'] .cp-fest-prop,
+[data-festival='eve'] .cp-fest-prop,
+[data-festival='lantern'] .cp-fest-prop {
+  top: 26%;
+}
+[data-festival='spring'] .cp-fest-prop > span,
+[data-festival='eve'] .cp-fest-prop > span,
+[data-festival='lantern'] .cp-fest-prop > span {
+  animation: cp-sway 3s ease-in-out infinite alternate;
+  transform-origin: top;
+}
+.cp-rain i,
+.cp-snow i {
+  position: absolute;
+  top: -8%;
+  animation: cp-fall 6s linear infinite;
+  opacity: 0.5;
+}
+.cp-rain i {
+  top: -88%;
+  font: 9px/1 monospace;
+  color: #95ffde;
+  writing-mode: vertical-lr;
+  text-orientation: upright;
+}
+.cp-snow i {
+  width: 4px;
+  height: 4px;
+  background: white;
+  opacity: 0.9;
+  border-radius: 100%;
+}
+.cp-scene .cp-bug {
+  height: 18%;
+  left: 70%;
+  bottom: 5%;
+  border-radius: 50%;
+}
+.cp-bug > span {
+  animation: cp-scurrying 6.1s ease-in-out infinite;
+}
+.cp-bug:hover > span {
+  animation-play-state: paused;
+}
+.cp-success {
+  position: absolute;
+  bottom: 5px;
+  left: 4px;
+  font: 700 9px/16px monospace;
+  color: #a7ffcf;
+  letter-spacing: 0.04em;
+  background: #0c1c33ce;
+  border: 1px solid #7affc070;
+  border-radius: 4px;
+  padding: 0 4px;
+  z-index: 3;
+}
+.cp-moon {
+  position: absolute;
+  right: 5%;
+  top: 13%;
+  height: 20%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 0 22px 3px #ffc874;
+  background: radial-gradient(#fff9e0, #ffeab3 70%);
+  opacity: 0.88;
+}
+.cp-current {
+  position: absolute;
+  inset: 86% 0 0;
+  background: repeating-radial-gradient(ellipse, #bef1ff4a 0 1px, transparent 2px 7px);
+  animation: cp-sway 3s ease-in-out infinite alternate;
+}
+@keyframes cp-sway {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@keyframes cp-fall {
+  100% {
+    transform: translate(5px, var(--snow-fall, 390px));
+  }
+}
+@keyframes cp-scurrying {
+  0%,
+  100% {
+    transform: translate(3px, 3px);
+  }
+  37% {
+    transform: translate(-6px, -10px) rotate(-9deg);
+  }
+  67% {
+    transform: translate(4px, -2px) rotate(10deg);
+  }
+}

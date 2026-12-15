@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { states, type Step, type StepInput, type Task } from '../shared/types'
 import type { State, Store } from './storage'
 import { recordCost } from './overhead'
-import { advanceWorkshop } from './pets'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
 // Retain the strict server limits without repeating them in the model schema.
@@ -114,6 +113,7 @@ function apply(state: State, turn: string | undefined, original: Sync) {
     id: input.taskId, steps, startedAt: current?.startedAt ?? now,
     updatedAt: now, endedAt: ended ? current?.endedAt ?? now : undefined,
   }
+  if (current?.assignedPet) task.assignedPet = current.assignedPet
   state.task = task
   state.taskTurn = taskTurn
   state.revision++
@@ -123,10 +123,8 @@ function apply(state: State, turn: string | undefined, original: Sync) {
 export function syncTask(store: Store, thread: string, turn: string | undefined, input: Sync) {
   let receipt!: { visible: boolean; shouldOpen?: boolean }
   store.change(thread, state => {
-    const previous = state.task
     const changed = apply(state, turn, input)
     const settings = store.settings()
-    if (changed && state.task) advanceWorkshop(store,settings.pets,previous,state.task)
     const visible = store.visible(thread,settings.interval)
     if (visible && changed) state.attempted = true
     receipt = input.action === 'start' || input.plan

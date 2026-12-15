@@ -2,7 +2,7 @@
 
 适用于 Windows、Apple Silicon Mac 和 Intel Mac。使用者需要在自己的电脑上运行可访问本地文件和终端的 AI 助手。以下操作仅在用户要求安装、更新或卸载本插件时执行。用户只询问用途或查看代码时，请直接回答。
 
-可复制给 AI 的安装指令
+## 可复制给 AI 的安装指令
 
 > 请从 https://github.com/FangYanwen/codex-progress 获取最新正式版，阅读对应标签的 AI_INSTALL.md，检查我的 Windows 或 macOS 环境并安装或升级插件。使用自带 Skill，不改全局规则，不代替我信任 Hooks。核实版本、启用状态和新会话工具，告诉我还需手动确认的事项。
 
@@ -18,10 +18,10 @@
 
 如果当前目录已经是来自该仓库的干净检出，直接使用它。否则创建独立的临时目录。使用 Git 从用户给出的公开 HTTPS 仓库地址浅克隆，或者下载该仓库的源码 ZIP 并完整解压。不要覆盖用户的工作区，不需要用户的 GitHub 密码或访问令牌。
 
-默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.3.0 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
+默认从 [最新正式版](https://github.com/FangYanwen/codex-progress/releases/latest) 确认版本。下面以 v1.4.2 为例，若最新正式版或用户指定版本不同，请替换标签。已有检出需核对来源与标签，避免用旧代码覆盖新版。系统专用 ZIP 先对照同版本的 `SHA256SUMS.txt`，校验失败时停止。
 
 ```sh
-git clone --depth 1 --branch v1.3.0 https://github.com/FangYanwen/codex-progress.git
+git clone --depth 1 --branch v1.4.2 https://github.com/FangYanwen/codex-progress.git
 cd codex-progress
 git rev-parse HEAD
 git describe --tags --exact-match
@@ -52,7 +52,7 @@ codex plugin marketplace list --json
 
 需要 Node.js 22.13 或更高版本并支持内置 SQLite，Codex CLI 应有 `plugin add` 和 `plugin marketplace`。桌面端需要支持 MCP Apps 的会话侧栏。缺少依赖时说明缺少什么，参考 [Node.js](https://nodejs.org/zh-cn/download) 和 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)。安装系统级软件需遵循用户授权。不要关闭系统安全检查。
 
-如果已经存在 `local-task-monitor` 市场，确认其来源属于此安装器管理的 `progress-share` 目录。同名市场由其他路径管理时，停止覆盖，说明旧安装位置和冲突。不要删除原目录或其他插件。
+如果已经存在 `local-task-monitor` 市场，确认其来源属于此安装器管理的 `progress-share` 目录。若指向其他目录，请保留原市场，说明旧安装位置和冲突。用户自行注册的源码目录应沿用原注册方式更新，避免用分享安装器覆盖。不要删除原目录或其他插件。
 
 ## 4. 安装或更新
 
@@ -79,11 +79,13 @@ codex plugin list --marketplace local-task-monitor --json
 5. 说明本次验证的是安装、面板可见性还是授权后的真实计时。旧会话没刷新时提示用户保存工作后重启 Codex Desktop。不要主动关闭用户的会话。
 6. 仅清理安装过程中自己新建的临时文件，保留本地市场副本和用户原有文件。
 
-### v1.3.0 功能验收
+### v1.4.2 开发工作室验收
 
-- CodePals 已内置，无需额外的宠物插件、模型、下载素材或指令。更新时保留本地 SQLite 和用户偏好。不要替用户添加模拟任务、刷成长记录、修改默认宠物或重置收藏。
-- 新版工坊默认在「概览」进度条下，初始伙伴是火苗。用户可能已收起或关闭工坊，可从设置查看。新任务中检查工作状态和作品是否随已完成步骤变化。升级前的任务没有宠物绑定，留到下一次真实任务验证。把实际看到的画面与只验证过的安装、可见心跳分开报告。
-- 点名、加油、预览节日与选择工位都是面板本地交互。不要为动画增加模型调用、轮询或进度同步。用户可以关闭工坊，原有测速、进度和统计仍可用。
+- 在「概览」底部检查工作室，默认位于本轮 Token 用量之后。若隐藏用量，检查它是否紧接输出速度。用户可以收起或关闭工作室，请保留现有偏好。
+- 点名卡片按小龙女、千金、哈基米、大肥鱼、大小姐、小千排列。常用小队只选一位时，选中的伙伴显示「负责全部步骤」。多人时按步骤接力，交接时两人同屏。本次点名只在当前任务内有效。
+- 检查状态提示区分「近期工具操作」与「根据步骤推断」。单人执行阅读、修改样式、审查和测试时应保持同一角色，随动作变更小屏，示意图不代表真实检查结果。
+- 在获得操作许可的情况下，使用正常任务验证角色切换和状态定位。将 Chromium 模拟宿主、实际服务端、插件缓存、可见心跳和 Codex 右侧实际画面分开报告。不额外发起模型请求，不为角色动作增加同步或轮询，不写入虚构的统计和偏好。
+- 工作室已移除等级和收藏架，保留旧记录。日夜主题、节日、加油、转身和工作状态都在本机运行。更新前已打开的面板可能仍驻留旧服务，可关闭标签后重开。若仍未刷新，请用户保存工作后重启桌面端，勿强行结束进程。
 
 - 简单问答无需进度工具。多步顺序任务用 `progress_sync` 发送 `{"taskId":"verify","plan":["检查版本","检查组件","验证面板"]}`。收到首次 `shouldOpen=true` 时尝试 `progress_open` 一次。按实际完成数更新，如 `{"taskId":"verify","done":2}`，验收通过后再发 `done:3`。不逐条汇报命令，禁止轮询。
 - 并行等复杂任务用 `action=start` 和完整 `steps`，之后只发 `taskId` 和 `changes`。顺序任务可以按 `"1"` 起的字符串步骤 ID 转入精确状态，受阻或失败提供 `reason`。修改清单用 `action=update` 和完整 `steps`。旧会话未加载新版工具时请开新会话验证。

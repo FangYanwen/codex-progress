@@ -1,3 +1,36 @@
+开发工作室角色署名与许可 / CodePals character credits
+
+本项目由 FangYanwen 非商业分享。角色造型参考 ZipZipPipe《AI娘化》。
+https://www.pixiv.net/artworks/148186519
+https://www.bilibili.com/video/BV1bARXBYEZz/
+
+原设与改动
+六位伙伴基于角色造型使用 AI 辅助重新绘制，调整了比例、表情、服饰细节和姿势，
+并制作了 Q 版头像、八方向图、压缩纹理和转身插值数据。未复制原视频画面或音频。
+
+大肥鱼（DeepSeek 鲸鱼娘）
+原设作者  上善无形   https://www.bilibili.com/opus/1231977657712771073
+二创作者  ZipZipPipe  https://t.bilibili.com/1231980045693616162
+本项目的鲸鱼娘改编素材按知识共享署名-非商业性使用-相同方式共享 4.0 国际许可协议
+（CC BY-NC-SA 4.0）共享。请注明上述作者、作品来源和本项目，保留许可链接并标明改动。
+只可用于非商业目的，发布改编作品时须采用相同许可或兼容许可。具体权利和限制以许可原文为准。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans
+本项目改编来源  https://github.com/FangYanwen/codex-progress/tree/v1.4.2
+适用范围为 src/panel/pets/art/office/ 中的 deepseek.webp、deepseek0.webp 至
+deepseek7.webp、deepseek.bin，以及构建后的 panel.html 和预览图中对应的鲸鱼娘素材部分。
+
+其他五位伙伴
+小龙女（GPT）、千金（Claude）、哈基米（Gemini）、大小姐（Grok）、小千（Qwen）
+参考 ZipZipPipe 的上述设计，遵循作者的署名、非商用要求。上述 CC 许可不适用于这五位伙伴。
+如需超出原作者公开许可的用途，请另行联系相关权利人。
+
+角色声明适用于源文件、面板内嵌素材和预览图中的相应角色，不为插件代码另行授予许可。
+本项目为非官方二创。相关名称和标志的权利属于各自权利人，角色许可不授予商标使用权。
+本项目不代表相关品牌或原作者，也不暗示其参与、认可或背书。第三方依赖遵循下列各自许可。
+
+---
+
 Third-party notices for the bundled MCP server and panel
 
 @modelcontextprotocol/ext-apps@1.7.5
