@@ -30,7 +30,7 @@ const line = computed(() => {
   switch (effect.value) {
     case 'cheer': return partner.value.cheer
     case 'pet': return '好啦，摸到啦。'
-    case 'trick': return '转一圈，再出发！'
+    case 'wave': return partner.value.greeting
     case 'catch': return '小虫抓到了！'
     case 'greet': return w.holiday ? festivals[w.holiday][0] + '快乐！' : '你好呀！'
     default: return ''
@@ -116,8 +116,6 @@ onBeforeUnmount(unlock)
           <button @click="play('cheer')" :disabled="locked || (!w.enabledMotion && !w.prefs.dialogue)">
             <ControlIcon name="cheer"/>加油
           </button>
-          <button @click="play('turn')" :disabled="locked || !w.enabledMotion"
-            :title="w.enabledMotion ? '转一圈' : '已关闭动画或系统启用了减少动态效果'"><ControlIcon name="turn"/>转身</button>
           <button @click="w.view('festival')" :class="{'cp-previewing':w.preview}">
             <ControlIcon name="festival"/>{{ w.preview ? '预览中' : '节日' }}
           </button>

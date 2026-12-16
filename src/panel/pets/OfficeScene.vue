@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { petIds } from '../../shared/pets'
 import { useWorkshop } from './context'
 import { pets } from './catalog'
-import { artwork, figure } from './art'
+import { artwork, portrait } from './art'
 import { startOffice, type Studio, type StudioInput, type StudioCue } from './engine/office'
 import FestivalDecorations from './FestivalDecorations.vue'
 
@@ -20,6 +20,7 @@ const input = computed<StudioInput>(() => ({
   index:petIds.indexOf(w.pet), instance:w.key, step:w.target?.id ?? '', pose:w.state.pose,
   work:!w.state.alert && !!w.state.active.length, done:w.state.pose==='complete', alert:w.state.alert,
   tool:w.role.tool, observed:!!w.operation, ratio:w.state.done / (w.state.steps.length || 1),
+  interactive:interactive.value, easterEggs:w.prefs.easterEggs,
   visible:visible.value, animate:animate.value, ambient:w.prefs.environmentAnimation, dark:w.dark,
 }))
 let studio: Studio | undefined
@@ -57,6 +58,11 @@ onBeforeUnmount(() => {
   studio?.stop()
   studio = undefined
 })
+function aim(event:PointerEvent) {
+  if (!interactive.value || !animate.value || event.pointerType === 'touch') return
+  const rect = canvas.value?.getBoundingClientRect()
+  if (rect?.width && rect.height) studio?.aim((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height)
+}
 function tap(event:MouseEvent) {
   const rect = canvas.value?.getBoundingClientRect()
   if (interactive.value && rect && studio?.hits((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height)) emit('pet')
@@ -70,11 +76,14 @@ defineExpose({ cue })
     <canvas ref="canvas" width="640" height="360"
       :aria-label="pets[w.pet].name+' · '+w.state.label"
       :role="interactive ? 'button' : 'img'" :tabindex="interactive ? 0 : -1"
+      @pointermove="aim" @pointerleave="studio?.leave()" @pointercancel="studio?.leave()"
       @click="tap" @keydown.enter.prevent="interactive && emit('pet')" @keydown.space.prevent="interactive && emit('pet')"/>
     <template v-if="ready!=='ready'">
       <img class="cp-room" :src="artwork(w.dark ? 'night' : 'day')" alt="" />
-      <img class="cp-stand" v-if="inView" :src="figure(w.pet)" alt="" />
-      <span class="cp-tip" v-if="ready==='error'">已切换到静态画面</span>
+      <span class="cp-stand" v-if="inView" aria-hidden="true"
+        :class="{ 'cp-desk-right':input.work && input.index===0, 'cp-desk-left':input.work && input.index!==0 }"
+        :style="portrait(w.pet)" />
+      <span class="cp-tip" v-if="ready==='error'">工作室暂时无法播放</span>
     </template>
     <FestivalDecorations v-if="w.holiday && !w.state.alert" :holiday="w.holiday"
       :complete="w.state.pose==='complete'" :ambient="animate && w.prefs.environmentAnimation"

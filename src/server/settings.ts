@@ -4,7 +4,7 @@ import { petIds } from '../shared/pets'
 const bool = z.boolean()
 const preferences = z.object({
   enabled:bool, display:z.enum(['expanded','collapsed']), lighting:z.enum(['auto','light','dark']),
-  members:z.array(z.enum(petIds)).min(1).max(6).refine(ids=>new Set(ids).size===ids.length,'不能重复点名'),
+  members:z.array(z.enum(petIds)).min(1).max(petIds.length).refine(ids=>new Set(ids).size===ids.length,'不能重复点名'),
   environmentAnimation:bool, dialogue:bool, mouseInteraction:bool, easterEggs:bool, festivals:bool,
 }).strict()
 export const petCommand = z.discriminatedUnion('type', [

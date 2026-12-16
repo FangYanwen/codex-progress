@@ -1,6 +1,6 @@
 'use strict'
-// Optional authoring step only. The distributable app already contains these
-// textures and motion bytes. Does not participate in a normal npm run build.
+// Optional source-archive exporter, separate from npm run build. Current panels
+// import the five room layers only. Historical rigs are never used for playback.
 // Usage: node scripts/prepare-office.cjs [path-to-stage]
 const fs = require('node:fs')
 const path = require('node:path')
@@ -12,7 +12,8 @@ const stage = path.resolve(process.argv[2] || path.join(__dirname, '../docs/offi
 const art = path.join(stage, 'art')
 const out = path.resolve(__dirname, '../src/panel/pets/art/office')
 const { outline } = require(path.join(stage, 'studio/anatomy.cjs'))
-const names = ['deepseek','gpt','claude','gemini','grok','qwen']
+// The authoring archive has six actors. Its slots are independent of picker order.
+const sources = [['deepseek',0],['gpt',1],['gemini',3]]
 fs.mkdirSync(out, {recursive:true})
 
 // Compress the *offsets*, not rendered in-between frames. The 121 × 121
@@ -23,7 +24,7 @@ function packMesh(){
   const n = input.readUInt16LE(4), pitch = 4*(n+1), stride = pitch*(n+1)+16
   if(input.toString('ascii',0,4)!=='CPM1'||n!==120||input.readUInt16LE(6)!==48||input.length!==8+48*stride)
     throw Error('Unexpected source mesh')
-  for(let i=0;i<6;i++){
+  for(const [name,i] of sources){
     const bytes=[]
     for(let k=0;k<8;k++)for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)for(const d of [0,2]){
       const j=8+(i*8+k)*stride+y*pitch+x*4+d
@@ -34,13 +35,13 @@ function packMesh(){
       while(v>=128){bytes.push((v&127)+128);v>>=7}
       bytes.push(v)
     }
-    fs.writeFileSync(path.join(out,names[i]+'.bin'),deflateSync(Uint8Array.from(bytes),{level:9}))
+    fs.writeFileSync(path.join(out,name+'.bin'),deflateSync(Uint8Array.from(bytes),{level:9}))
   }
 }
 
 async function prepare(){
   packMesh()
-  for(const [i,name] of names.entries()){
+  for(const [name,i] of sources){
     const num='0'+(i+1)
     await sharp(path.join(art,num+'.png')).resize(180,180).webp({quality:94,effort:6}).toFile(path.join(out,name+'.webp'))
     await Promise.all(Array.from({length:8},async(_,d)=>{

@@ -1,18 +1,18 @@
 import { ref, onBeforeUnmount } from 'vue'
 import type { StudioCue } from './engine/office'
 const lengths: Record<StudioCue, number> = {
-  turn: 1680, pet: 1250, cheer: 1350, trick: 1850, catch: 1260, greet: 1900,
+  pet: 1250, cheer: 1350, wave: 1250, catch: 1260, greet: 1900,
 }
 export function useReactions() {
   const effect = ref<StudioCue | ''>('')
   let timer: ReturnType<typeof setTimeout> | undefined
   let touchAt = 0,
     count = 0,
-    lastTrick = 0
+    lastWave = 0
   function resetTouches() {
     touchAt = 0
     count = 0
-    lastTrick = 0
+    lastWave = 0
   }
   function cancel() {
     clearTimeout(timer)
@@ -28,11 +28,11 @@ export function useReactions() {
     const now = performance.now()
     count = eggs && now - touchAt < 650 ? count + 1 : 1
     touchAt = now
-    if (eggs && count >= 3 && (!lastTrick || now - lastTrick > 3500)) {
-      lastTrick = now
+    if (eggs && count >= 3 && (!lastWave || now - lastWave > 3500)) {
+      lastWave = now
       count = 0
-      play('trick')
-    } else if (effect.value !== 'trick') play('pet')
+      play('wave')
+    } else if (effect.value !== 'wave') play('pet')
   }
   onBeforeUnmount(cancel)
   return { effect, play, pat, cancel, resetTouches }
