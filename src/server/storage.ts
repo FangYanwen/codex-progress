@@ -12,6 +12,9 @@ export interface State extends Snapshot {
   hookRequests?: number
   turn?: string
   taskTurn?: string
+  retiredTurns?: string[]
+  replacedTasks?: string[]
+  requestTurnAt?: number
   sequential?: boolean
   attempted?: boolean
   request?: { key: string; start: number }
@@ -123,6 +126,7 @@ export class Store {
       delete state.task
       delete state.overhead
       delete state.sequential
+      delete state.replacedTasks
     }
     if (state.metrics.answer && state.metrics.answer.at < cutoff) delete state.metrics.answer
     state.metrics.history = state.metrics.history.filter(s => s.at >= cutoff)

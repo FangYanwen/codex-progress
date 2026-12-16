@@ -15,12 +15,12 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.4.2'
+export const version = '1.4.3'
 export const defaults = {
   pets: petDefaults,
   autoOpen: true, timers: true, collapse: false, animation: true,
   metric: 'average' as 'average'|'latest'|'request', window: 5 as 3|5|10,
-  filter: true, tokens: true, interval: 1 as 1|2|3, theme: 'auto' as 'auto'|'light'|'dark',
+  filter: true, turnOnly: false, tokens: true, interval: 1 as 1|2|3, theme: 'auto' as 'auto'|'light'|'dark',
   compact: false, days: 30 as 7|14|30, daily: false,
 }
 export type Settings = typeof defaults
@@ -62,6 +62,8 @@ export interface Metrics {
   requests?: number
   partial?: boolean
   bodies?: Sample[]
+  currentBodies?: number
+  requestInTurn?: boolean
   outputTokens?: number
   ttftMs?: number
   ttftKind?: DelayKind

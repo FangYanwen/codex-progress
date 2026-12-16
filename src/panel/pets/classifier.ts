@@ -1,10 +1,41 @@
-import type { Job } from '../../shared/activity'
+import { jobs, type Job } from '../../shared/activity'
 
 type Rule = readonly [Job, RegExp]
 // Specific verbs and phrases outrank nouns. For example, a reference to CSS,
 // a database or a test suite does not by itself mean it is being modified.
 const intent: Rule[] = [
-  ['wait', /等待(?:后台)?(?:命令|进程|脚本|构建|编译|测试|部署|任务|服务启动|打包|重启|环境就绪|执行结果)|\bwait(?:ing)? for (?:command|process|build|tests?)\b/],
+  // Pending input is different from waiting on a running command. Be
+  // specific before falling through to the general read/test/build rules.
+  ['write', /(?:编写|撰写|修改|更新|补充|整理|完善).{0,14}(?:安装|部署|升级|扫码|联调|调试|迁移|隐私|权限|接入|流水线|插件|使用)(?:说明|指南|手册|文档|教程|指引)/],
+  ['code', /(?:实现|新增|增加|开发|优化|扩充|改造|重构|完善).{0,14}(?:动作识别|等待反馈|等待状态|扫码功能|日志组件|权限控制|上传功能|按钮事件|接口封装)/],
+  ['confirm', /(?:等(?:待|一下|候)?|待)\s*(?:用户|对方|客户|你|人工|产品|管理员|授权|审批|确认|回复|反馈|补充)|等待.{0,8}(?:确认|回复|反馈|授权|审批)|\b(?:await(?:ing)?|wait(?:ing)? for) (?:user|approval|confirmation|feedback|input)\b/],
+  ['toolWait', /(?:等(?:待|一下|候)?|待)\s*(?:外部|后台|远程)?(?:工具|mcp|接口返回|浏览器响应)|\bwait(?:ing)? for (?:the )?(?:tool|mcp)\b/],
+  ['wait', /等(?:待|候|一下)?(?:后台|本地|远端)?(?:命令|进程|脚本|构建|编译|测试|部署|任务|服务启动|打包|重启|环境就绪|执行结果)|\bwait(?:ing)? for (?:command|process|build|tests?)\b/],
+  ['save', /(?:改动|变更|文件|结果|修改)(?:都|已)?保存|保存.{0,6}(?:改动|编辑)|\bsave (?:the )?(?:edits|results)\b/],
+  ['deploy', /(?:发布|推送|发版|上传)(?:到|至)?(?:测试|预览|生产|开发|预发|演示)(?:环境|服务器|集群|服务)|\bdeploy to (?:staging|production)\b/],
+  ['publish', /(?:上传|发布|提交).{0,16}(?:releases?\b|发行页|应用市场)|(?:交付|提交).{0,6}(?:验证|测试|验收|实测|检查)?报告|(?:上传|发布)(?:安装包|发行包|构建产物)/],
+  ['scan', /(?:真机|设备|手机|小程序|相机|微信)(?:上|端)?扫码|扫码(?:调试|预览|体验|验证|登录)|扫描.{0,5}(?:二维码|小程序码)|\bscan (?:the )?qr(?: code)?\b/],
+  ['mini', /(?:微信|小程序)开发者工具|微信(?:开发工具|模拟器)|(?:小程序|微信小程序)(?:真机)?(?:预览|调试|模拟器|联调)|(?:预览|调试|启动|运行|打开|联调).{0,6}小程序|\b(?:miniprogram-ci|wechat devtools|wx devtools)\b|(?:preview|debug) mini[- ]?program/],
+  ['slice', /(?:导出|切出|下载|批量生成|裁剪|切分|提取).{0,10}(?:切图|倍图|图标|图层|图片资源|精灵图|@[23]x)|(?:按|生成|导出)\s*[23](?:x|倍).{0,4}(?:图|素材)|\b(?:slice (?:an? )?(?:image|sprite)|export (?:assets|icons|slices))\b/],
+  ['compare', /(?:截图|截屏|页面|画面|渲染|视觉|像素)(?:比对|对比|比较|差异|对照|回归)|(?:对比|比较|比对|对照).{0,12}(?:截图|画面|视觉差异|像素|设计稿|渲染结果)|\b(?:pixelmatch|visual diff|screenshot comparison|compare screenshots?)\b/],
+  ['spec', /(?:从|读取|获取|查看|提取|测量|量取|核对|解析|检查|拉取).{0,12}(?:设计标注|标注尺寸|设计节点|图层尺寸|设计稿标注|节点信息)|(?:mastergo|figma|设计稿|截图).{0,10}(?:读取|获取|标注|节点|量取|测量|提取|取色)|(?:量取|测量).{0,7}(?:间距|字号|色值|圆角|边距|尺寸)|\b(?:measure spacing|inspect design|design specs?)\b/],
+  ['contract', /(?:阅读|对照|获取|核对|检查|读取|审阅|解析|导入|查阅|查看|同步|查找|比对).{0,12}(?:接口文档|接口定义|请求入参|响应结构|响应字段|接口字段|参数定义|api\s*(?:文档|schema|规格)|openapi|swagger|apifox)|(?:apifox|swagger|openapi).{0,12}(?:字段|定义|文档|参数|结构|接口详情)|\b(?:read api docs?|inspect (?:an? )?(?:api schema|openapi)|api contract)\b/],
+  ['network', /抓包|网络面板|(?:追踪|跟踪|监听|拦截|录制|捕获|查看).{0,8}(?:网络请求|请求链路|网络流量|请求头|请求响应|请求瀑布|响应头|network\b)|\b(?:network trace|trace requests?|capture traffic|intercept requests?)\b/],
+  ['logs', /(?:追踪|跟踪|查看|检查|筛选|检索|搜索|调取|分析|读取|翻查|轮询|采集|拉取|打印).{0,12}(?:日志|logcat|控制台输出|堆栈|调用栈)|日志(?:追踪|分析|排查)|\b(?:tail|trace|inspect|check|read|view) (?:the )?(?:server )?logs?\b/],
+  ['migrate', /(?:迁移|回填|备份|还原|恢复|搬迁|导入).{0,12}(?:数据|表结构|旧表|库表|数据库|历史记录|schema)|(?:数据|数据库|表结构|表字段|schema)(?:迁移|回填|备份)|(?:执行|生成|跑|编写)迁移脚本|\b(?:migrat(?:e|ing) (?:the )?(?:db|database|data|schema)|database migration|db migrate)\b/],
+  ['ci', /(?:运行|检查|触发|重跑|查看|配置|执行|搭建|修复|启动).{0,8}(?:流水线|持续集成|ci\b|工作流|github actions)|(?:流水线|持续集成|ci\/cd|github actions).{0,6}(?:发版|发布|构建|部署|测试|运行|检查|重跑)|\b(?:run|trigger|rerun|check) (?:ci|pipeline|workflow)\b/],
+  ['install', /(?:安装|重装|升级|更新|卸载)(?:本地|本机|当前|已装|新|旧|最新版|新版|目标|本次)?(?:插件|安装包|应用程序|客户端|桌面端|软件)|(?:插件|客户端|软件)(?:版本)?(?:升级|安装|更新|重装)(?!说明|文档|指南)|(?:升(?:级)?到|更新[到至]|升级至|升至|安装)\s*v?\d+\.\d+|\b(?:install|upgrade|uninstall) (?:the )?(?:plugin|extension|app|v\d)/],
+  ['privacy', /(?:核查|排查|检查|审核|审查|核对|扫描|评估|审计|检测|确认|验证).{0,12}(?:隐私|权限|敏感信息|个人信息|泄露|授权范围|密钥泄漏|访问范围)|权限审计|隐私审查|敏感信息脱敏|\b(?:audit permissions|privacy (?:audit|review)|check permissions)\b/],
+  ['charts', /(?:绘制|生成|制作|创建|输出|展示|导出|画|出一份).{0,14}(?:图表|趋势图|折线图|柱状图|饼图|曲线图|统计图|仪表盘|看板|散点图)|数据可视化|\b(?:plot|draw|create|generate) (?:a |the )?(?:line |bar |pie )?(?:chart|graph|plot)\b/],
+  ['web', /联网(?:检索|搜索|查找|查询|核实|核查)|(?:网页|网络|网上|上网|全网|官网)(?:上)?(?:查找|查一下|查阅|搜索|检索|查询|核实)|(?:搜索|检索|查找|查询).{0,6}(?:网页|官网|网络资料|公开资料)|\b(?:web search|search (?:the )?(?:web|internet)|look up online)\b/],
+  ['review', /(?:检查|看下|审查|审阅|评审|核查).{0,10}(?:\bpr\b|pull request|合并请求|代码差异|本次提交)/],
+  ['git', /(?:合并|创建|提交|打开|处理|发起|关闭)\s*(?:pr\b|pull request|合并请求)/],
+  ['plan', /(?:列出|梳理|输出|讨论|确认|评估|设计|制定|细化|准备|给出|拟定).{0,18}(?:方案|实施步骤|改造计划)|向.{0,6}确认.{0,6}(?:方案|需求)/],
+  ['perf', /掉帧|卡顿|首屏耗时|卡帧|分包大小|(?:计算|测一下|测算|比较|对照|比对|估算|监测).{0,15}(?:均速|速度|耗时|响应时间|延迟|吞吐|帧率|占用)/],
+  ['api', /(?:返回值|后端数据|接口数据|响应数据|后台返回|响应字段).{0,8}(?:接入|接到|绑定|映射|展示|接上|填到)|把.{0,6}(?:接口|返回值|响应数据).{0,8}(?:接上|接进|接到|展示|绑定)/],
+  ['config', /(?:设置|配置|搭建|初始化|准备|安装).{0,12}(?:开发环境|运行环境|项目依赖|构建依赖|开发依赖)/],
+  ['terminal', /(?:启动|运行|拉起|重启).{0,6}(?:开发服务|dev\s*server|本地预览服务)/],
+  ['code', /(?:加上|添加|新增|增加|接入|实现|补齐|绑定|补上).{0,10}(?:跳转|点击|交互|路由|事件|监听器|弹窗逻辑|回调)/],
   ['save', /文件已保存|文件修改完成|(?:写入|存盘)完成|完成文件修改|整理(?:已)?修改文件|保存.{0,6}(?:文件|修改|变更|结果)|(?:写入|修改|更新)文件完成|整理文件|归档|\bsave (?:changes|files?)\b/],
   ['deploy', /(?:部署|上线)(?:到)?(?:测试|预览|生产|开发|预发|演示)(?:环境|服务器|集群|服务)/],
   ['perf', /性能瓶颈|性能分析|帧率测试|内存占用|性能优化|性能问题|压力测试|渲染开销|采样内存|测帧率/],
@@ -49,7 +80,8 @@ const subject: Rule[] = [
   ['design', /页面|界面|设计|\bui\b/],
   ['code', /修改|实现|调整|优化|新增|完善|扩展|功能/],
 ]
+const labels = new Map(Object.entries(jobs).map(([id,[label]]) => [label as string, id as Job]))
 export function classify(title: string): Job {
   const text = title.slice(0, 512).normalize('NFKC').toLowerCase()
-  return (intent.find(([, rule]) => rule.test(text)) ?? subject.find(([, rule]) => rule.test(text)))?.[0] ?? 'work'
+  return labels.get(text.trim()) ?? (intent.find(([, rule]) => rule.test(text)) ?? subject.find(([, rule]) => rule.test(text)))?.[0] ?? 'work'
 }

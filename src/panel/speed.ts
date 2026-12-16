@@ -24,15 +24,16 @@ export function speedView(m: Metrics, selected: Settings['metric'], now: number,
   const age = now - (t?.bodyCurrent && body ? body.at : t?.startedAt ?? now)
   const stale = !!t && !t.ended && age >= staleMs
   const waiting = (t?.rejected ?? 0) >= 2 || stale
-  const fresh = !!request && !!t?.requestCurrent && !t.missing &&
+  const currentRequest = (t?.requestCurrent ?? m.requestInTurn) && !t?.missing
+  const fresh = !!request && currentRequest &&
     request.at <= now+1000 && now-request.at < staleMs && request.at > (body?.at ?? 0)
   // A request containing the last valid body can finish slightly after that body.
   // Do not switch to that same request just because the user is waiting on a tool.
   const later = !t?.bodyCurrent || !body || (!!request && request.at-request.durationMs >= body.at)
   const fallback = selected !== 'request' && !!request &&
-    (!body || (online && fresh && later && waiting))
+    !!fresh && (!body || (online && later && waiting))
   const mode = fallback ? 'request' : selected
-  const requestOld = !!request && (!t?.requestCurrent || t.missing || now-request.at >= staleMs)
+  const requestOld = !!request && (!currentRequest || now-request.at >= staleMs)
   const bodyOld = !!body && (m.answerPrevious || stale || !online)
   let reason = ''
   if (online && selected !== 'request') {
@@ -41,7 +42,7 @@ export function speedView(m: Metrics, selected: Settings['metric'], now: number,
     else if (stale) reason = '超过 30 秒未收到有效正文'
     else if (body && t && !t.bodyCurrent) reason = '本轮尚无有效正文'
     else if (fallback) reason = '等待有效正文'
-    if (reason && fallback && !requestOld) reason += '，收到有效正文后自动切回'
+    if (reason && fallback) reason += '，暂显含等待的请求均速，正文有效后自动切回'
   }
   return { fallback, mode, requestOld, bodyOld, reason }
 }

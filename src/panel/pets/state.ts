@@ -10,7 +10,7 @@ export function workshopState(task: Task | undefined, runtime: RuntimeState, ope
   const issues = steps.filter((s) => s.status === 'failed' || s.status === 'blocked')
   const paused = steps.filter((s) => s.status === 'interrupted')
   const done = steps.filter((s) => s.status === 'completed').length
-  const percent = steps.length ? Math.floor((done * 100) / steps.length) : 0
+  const percent = steps.length ? Math.round((done * 100) / steps.length) : 0
   const base = { done, percent, steps, active }
   if (runtime === 'disconnected' || runtime === 'reconnect')
     return {

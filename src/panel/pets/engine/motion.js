@@ -17,37 +17,140 @@ function applyGesture(p,tool,dir,time,amount){
   p.liftL+=a*(dir<0?near:far)
   p.liftR+=a*(dir>0?near:far)
  }
+ // Anchor each prop to the same easing and wrist cycle as its gesture.
+ // Two props coexist only during the brief transition between jobs.
+ const grip=(kind,x=0,y=0,angle=0,phase=0)=>{
+  p.grips??=[]
+  p.grips.push({kind,x,y,angle,phase,opacity:a})
+ }
+ const nod=(pitch,roll=0,lean=0)=>{
+  p.pitch+=a*pitch;p.roll+=a*dir*roll;p.lean+=a*dir*lean
+ }
+ const sweep=.5+.5*scan, press=pulse(.41,.24,(t*.76)%1)
  switch(tool){
-  case 'read':case 'review':case 'write':case 'plan':case 'save':
-   p.pitch+=a*(.13+.085*turn)
-   p.roll+=a*dir*.034*scan
-   p.look*=1-a*(.32+.22*turn)
-   hands(tool==='read'?10*pulse(.32,.58,(t*.28+.26)%1):6*turn,4+2*scan)
+  case 'read':case 'contract':{
+   const page=tool==='read'?pulse(.52,.34,(t*.28+.26)%1):pulse(.6,.31,(t*.42)%1)
+   nod(.16+.07*turn,-.045*page);p.look*=1-a*(.39+.21*turn)
+   hands(5+12*page,6-2*scan);grip('book',-16,5+4*page,-.07+.06*scan,page)
    break
-  case 'code':case 'terminal':case 'api':case 'sql':case 'config':case 'git':
-   hands(6*tap,4-5*tap);p.yaw+=a*dir*.024*scan
+  }
+  case 'plan':case 'review':case 'test':{
+   const check=tool==='test'?press:tool==='review'?sweep:.5+.5*turn
+   nod(.12+.15*check,.032*scan,.017*check)
+   hands(6+10*check,3+4*turn);grip('board',-3,-4*check,.09*scan,check)
    break
-  case 'design':case 'media':case 'build':case 'clean':
-   hands(7+6*scan,2*turn);p.roll+=a*dir*.055*scan
+  }
+  case 'write':
+   nod(.2+.05*scan,.038*turn);hands(6+3*tap,3)
+   grip('pencil',13*turn,6*tap,.25+turn*.13)
    break
-  case 'search':case 'debug':case 'perf':case 'test':case 'mobile':case 'preview':case 'data':
-   p.lean+=a*dir*(.027+.019*scan)
-   p.pitch+=a*(.045+.106*scan)
-   p.look*=1-a*(.13+.12*turn)
-   hands(4*scan,-2)
+  case 'save':case 'migrate':{
+   const raise=gate(.13,.42,.6,.87,(t*(tool==='save' ? .32 : .46))%1)
+   hands(14*raise,11*raise);nod(.13-.18*raise,-.046*raise,.03*(1-raise))
+   grip('folder',-10+28*raise,11-24*raise,.16*(1-raise),raise)
+   break
+  }
+  case 'code':case 'terminal':case 'sql':{
+   const key=tool==='terminal'?sin(10.2*t):tool==='sql'?turn:tap
+   hands(6*key,5-6*key);p.yaw+=a*dir*.031*scan
+   nod(.11+.044*key);grip('keys',-12,9+2*key,-.09,key)
+   break
+  }
+  case 'api':case 'network':{
+   const link=.5+.5*sin(t*(tool==='api'?2.03:3.2))
+   hands(5+9*link,12-8*link);nod(.06*turn,.02*scan,.055*link)
+   grip('plug',7+29*link,2-8*link,-.14-.16*link,link)
+   break
+  }
+  case 'config':case 'build':case 'install':{
+   const twist=sin(t*(tool==='config'?3.7:tool==='build'?2.9:2.25))
+   hands(9+8*twist,4-4*twist);nod(.08+.12*twist,.05*twist,.03)
+   grip('wrench',8,4-10*twist,.42+.47*twist)
+   break
+  }
+  case 'git':case 'ci':{
+   const push=tool==='ci'?press:sweep
+   hands(12-10*push,5+9*push);nod(.1*push,.03*scan,.045*push)
+   grip('switch',12*push,5*push,-.09,push)
+   break
+  }
+  case 'design':case 'media':{
+   const stroke=tool==='media'?sin(t*2.23):scan
+   hands(9+8*stroke,3*turn);nod(.11*turn,.065*stroke,.026*scan)
+   grip('brush',12+18*stroke,10*turn,.45+.46*stroke)
+   break
+  }
+  case 'spec':
+   hands(11+6*scan,7-6*scan);nod(-.1*scan,.058*scan,.025)
+   grip('ruler',-4+16*scan,-6,-.3+.33*scan)
+   break
+  case 'slice':{
+   const cut=.5+.5*sin(t*5.3)
+   hands(5+9*cut,2+3*scan);nod(.12+.1*cut,.024*scan)
+   grip('snips',16+17*scan,2,.27*scan,cut)
+   break
+  }
+  case 'clean':
+   hands(2+8*turn,10-3*turn);nod(.2,.068*turn,.043+.028*turn)
+   grip('broom',17+22*turn,13,.28-.5*turn)
+   break
+  case 'search':case 'debug':case 'web':{
+   const track=tool==='search'?scan:tool==='debug'?sin(2.34*t):sin(1.26*t)
+   nod(.025+.15*track,.048*track,.057+.024*track)
+   p.look*=1-a*(.19+.12*turn);hands(12+8*track,-2)
+   grip('lens',13+17*track,-9+10*turn,.24+.26*track)
+   break
+  }
+  case 'perf':case 'toolWait':{
+   const check=tool==='perf' ? .5+.5*turn : gate(.26,1.1,2.6,3.34,t%5.4)
+   hands(5+13*check,6*check);nod(.23*check,.06*check,-.045*check)
+   p.look*=1-.47*check*a;grip('watch',6-17*check,9-16*check,-.2*check,t)
+   break
+  }
+  case 'mobile':case 'mini':case 'scan':{
+   const focus=tool==='scan'?sweep:tool==='mini'?press:.5+.5*sin(2.45*t)
+   hands(12+5*focus,5+10*focus);nod(.15-.18*focus,.042*turn,.026*(1-focus))
+   grip('phone',-6+23*focus,9-18*focus,-.12+.21*focus,focus)
+   break
+  }
+  case 'preview':case 'compare':{
+   const shift=tool==='preview'?sin(1.2*t):scan
+   hands(7+4*shift,7-4*shift);nod(.056*turn,.055*shift,.045*shift)
+   p.yaw+=a*dir*.097*shift;grip('frame',6+17*shift,-4,.11*shift,shift)
+   break
+  }
+  case 'data':case 'charts':case 'logs':{
+   const height=tool==='logs'?turn:tool==='charts'?sin(t*2.45):scan
+   hands(6+10*height,3);nod(.11*height,.022*turn,.023)
+   grip('pointer',9,3-8*height,.43+.38*height)
+   break
+  }
+  case 'privacy':
+   hands(10+4*turn,9+4*turn);nod(-.07,.035*scan,-.029)
+   grip('shield',7+7*scan,-6*turn,.1*scan)
    break
   case 'wait':{
    const sip=gate(.35,1.27,2.08,2.96,t%6.5)
-   p.pitch-=a*(.14+.33*sip)
-   p.lean-=a*dir*.046*sip
-   p.look*=1-.43*a
+   nod(-.14-.33*sip,0,-.046*sip);p.look*=1-.43*a
    p.blink=Math.max(p.blink,a*gate(1.32,1.63,1.86,2.18,t%6.5))
    hands(9+10*sip,6+11*sip)
    p.sip=sip;p.cup=a
    break
   }
-  case 'deploy':case 'publish':
-   hands(3+7*turn,3-4*turn);p.pitch+=a*.13*scan
+  case 'confirm':
+   hands(8+7*scan,2);nod(-.13+.05*turn,.088*scan,-.03)
+   p.look*=1-.49*a;grip('envelope',-1,5*turn,.22*scan)
+   break
+  case 'deploy':
+   hands(9+9*turn,5-4*turn);nod(-.12-.11*turn,.064*turn,.03)
+   grip('flag',9+10*turn,-10,.14+.28*turn)
+   break
+  case 'publish':
+   hands(5+10*sweep,6+8*sweep);nod(.16-.19*sweep,.025*turn,.04*sweep)
+   grip('parcel',-7+24*sweep,10-13*sweep,.1*scan)
+   break
+  case 'work':
+   hands(4*scan,3*turn);nod(.04*scan)
  }
 }
 
@@ -207,8 +310,8 @@ export function director(){
     point:panel*(.43+.38*sin(clock*2.17)+attention*.25),reach:dir,target:dir*panel})
    if(!a&&s.work&&!s.alert){
     const strength=panel*(1-pow)
-    if(prior)applyGesture(p,prior,dir,prior==='wait'?clock-priorStart:clock,strength*(1-blend))
-    applyGesture(p,tool,dir,tool==='wait'?age:clock,strength*blend)
+    if(prior)applyGesture(p,prior,dir,prior==='wait'||prior==='toolWait'?clock-priorStart:clock,strength*(1-blend))
+    applyGesture(p,tool,dir,tool==='wait'||tool==='toolWait'?age:clock,strength*blend)
    }
    p.pitch+=.29*lean;p.roll+=.071*lean;p.look*=1-lean
    if(feedback?.kind==='pet'){p.blink=Math.max(p.blink,gate(.03,.22,.55,.88,elapsed));p.roll+=.07*joy}

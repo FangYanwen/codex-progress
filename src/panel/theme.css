@@ -198,7 +198,8 @@ main.compact { --gutter:12px; --gap:12px; font-size:13px }
 .basis summary,.analysis summary { cursor:pointer; list-style:none; user-select:none }
 .basis summary::-webkit-details-marker,.analysis summary::-webkit-details-marker { display:none }
 .basis summary { display:flex; align-items:center; gap:5px; width:fit-content; padding:2px 0; max-width:100% }
-.basis .caption { color:var(--secondary) }
+.basis .caption { color:var(--secondary); min-width:0; white-space:normal; overflow-wrap:anywhere }
+.scope-help { margin:4px 0 10px; font-size:12px; line-height:18px; color:var(--secondary) }
 .chevron { stroke:currentColor; color:var(--sub); fill:none; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.55; transition:transform .15s ease; flex:none }
 details[open]>summary>.chevron { transform:rotate(180deg) }
 details>summary:hover .chevron,.basis>summary:hover .caption { color:var(--live) }

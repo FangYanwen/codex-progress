@@ -4,6 +4,7 @@ import type { BodyKind, Readings, Sample, Snapshot, Usage, Settings } from '../s
 import { codexHome, safeId, type Store } from './storage'
 import { count, sample, addUsage, usageOf } from './metrics'
 import { stopTask } from './lifecycle'
+import { retired } from './turns'
 import { panelTask } from './pets'
 import { ActivityTrace } from './activity'
 import { maxWaitMs } from '../shared/activity'
@@ -101,6 +102,44 @@ function locate(thread: string, hint?: string) {
 
 // The first timed assistant message gives an estimate. A tool-only response
 // only bounds the delay from above. Never time a later request as the first.
+// If Hooks were turned off mid-session, the last Pre may look live forever.
+// Only resolve that conflict using a verified session and a newer scoped
+// event. Never infer a turn from an unscoped tool call or from wall time.
+export function confirmsTurn(thread: string, hint: string | undefined, turn: string, after: number) {
+  try {
+    const path = locate(thread, hint)
+    if (!path) return false
+    const file = openSync(path, 'r')
+    try {
+      const size = fstatSync(file).size
+      const buf = Buffer.alloc(Math.min(size, 128 * 1024))
+      let n = readSync(file, buf, 0, buf.length, 0)
+      const head = buf.subarray(0,n).indexOf(10)
+      if (head < 0) return false
+      const meta = JSON.parse(buf.toString('utf8',0,head))
+      if (meta.type !== 'session_meta' || meta.payload?.id !== thread) return false
+      if (size > buf.length) n = readSync(file, buf, 0, buf.length, size - buf.length)
+      const lines = buf.toString('utf8',0,n).split('\n')
+      // The first line is metadata or a partial line. The last may be incomplete.
+      for (let i = lines.length - 2; i > 0; i--) {
+        if (!/"type":"(?:event_msg|token_usage_record)"/.test(lines[i].slice(0,160))) continue
+        const row = JSON.parse(lines[i]), p = row.payload
+        if (!safeId(p?.turn_id) || (p.thread_id && p.thread_id !== thread)) continue
+        const start = row.type === 'event_msg' && p.type === 'task_started'
+        if (!start && p.thread_id !== thread) {
+          if (['turn_aborted','task_aborted','task_complete'].includes(p.type)) return false
+          continue
+        }
+        const at = Date.parse(row.timestamp)
+        return p.turn_id === turn && at > after && at <= Date.now() + 1000 &&
+          (start || row.type === 'token_usage_record' ||
+            (row.type === 'event_msg' && ['item_started','item_completed'].includes(p.type)))
+      }
+    } finally { closeSync(file) }
+  } catch { /* A missing or rotated file is not sufficient evidence. */ }
+  return false
+}
+
 function firstOutput(c: Cursor, time: number, kind: 'estimate' | 'upperBound') {
   if (!c.turn || c.ended || c.firstRequestDone || c.delay?.turn === c.turn ||
       !c.startedAt || !count(time) || time <= c.startedAt || time > Date.now() + 1000) return
@@ -369,11 +408,11 @@ export function snapshot(store: Store, thread: string): Snapshot {
   metrics.usage = state.hookUsage
   metrics.requests = state.hookRequests || undefined
   metrics.partial = !!metrics.usage
-  let turn = state.turn
+  let turn = state.turn && !retired(state, state.turn) ? state.turn : state.taskTurn
   let readings = mergeReadings(settings, state.readings)
   try {
     const live = settings.pets.enabled && state.task && !state.task.endedAt && !state.stopped &&
-      state.taskTurn && (!state.turn || state.taskTurn === state.turn)
+      state.taskTurn && state.taskTurn === turn
       ? {turn:state.taskTurn, since:state.task.startedAt} : undefined
     const c = advance(thread, settings, state.transcript, live)
     if (c === null && live) {
@@ -392,8 +431,9 @@ export function snapshot(store: Store, thread: string): Snapshot {
           readings = saved.readings!
         } catch { /* A busy cache must not hide a valid sample from this poll. */ }
       }
-      if (!state.turn || state.turn === c.turn || state.stopped || (c.startedAt ?? 0) > (state.hooksAt ?? 0)) {
-        turn = c.turn ?? state.turn
+      if ((!c.turn || !retired(state,c.turn)) &&
+        (!turn || turn === c.turn || state.stopped || (c.startedAt ?? 0) > (state.hooksAt ?? 0))) {
+        turn = c.turn ?? turn
         if (turn && turn === c.turn) active = c
         metrics.model = c.model ?? metrics.model
         metrics.tier = c.tier
@@ -420,13 +460,26 @@ export function snapshot(store: Store, thread: string): Snapshot {
     metrics.reading = 'unavailable'
     cursors.delete(thread)
   }
-  const { answer, delay } = readings
-  metrics.history = metrics.history.filter(s => s.at >= Math.max(groupAt,readings.groupAt ?? 0))
+  // Limit the view only. The persisted, screened window is still available
+  // when switching back, and the browser never needs opaque turn IDs.
+  const bodies = readings.bodies?.length ? readings.bodies : readings.answer ? [readings.answer] : []
+  const current = bodies.filter(b => b.turn === turn)
+  const selected = settings.turnOnly ? current : bodies
+  const answer = settings.turnOnly ? current.at(-1) : readings.answer
+  const delay = !settings.turnOnly || readings.delay?.turn === turn ? readings.delay : undefined
+  metrics.currentBodies = current.length
+  const requestSince = state.turn === turn ? state.requestTurnAt ?? active?.startedAt : undefined
+  const cutoff = Math.max(groupAt, readings.groupAt ?? 0)
+  metrics.history = metrics.history.filter(s => s.at >= cutoff &&
+    (!settings.turnOnly || (requestSince != null && s.at - s.durationMs >= requestSince)))
+  const recentRequest = metrics.history.at(-1)
+  metrics.requestInTurn = requestSince != null && !!recentRequest &&
+    recentRequest.at - recentRequest.durationMs >= requestSince
   if (active?.startedAt) {
     const startedAt = Math.max(active.startedAt, active.groupAt)
     const sameTurn = state.turn === active.turn
     const request = metrics.history.at(-1)
-    const requestCurrent = sameTurn && !!request && request.at >= startedAt
+    const requestCurrent = sameTurn && metrics.requestInTurn && !!request && request.at >= startedAt
     const lastHookAt = sameTurn ? state.hooksAt : undefined
     // A transcript entry may arrive before PostModelRequest. Allow five seconds for it.
     // After a successful pair, require two later usage records to signal a gap.
@@ -448,7 +501,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
   if (answer && !(answer.model && metrics.model && answer.model !== metrics.model)) {
     metrics.model ??= answer.model
     metrics.tier ??= answer.tier
-    metrics.bodies = (readings.bodies?.length ? readings.bodies : [answer]).map(({ at,tokens,durationMs,speed }) => ({at,tokens,durationMs,speed}))
+    metrics.bodies = selected.map(({ at,tokens,durationMs,speed }) => ({at,tokens,durationMs,speed}))
     const { at, tokens, durationMs, speed } = answer
     metrics.answer = { at, tokens, durationMs, speed }
     metrics.answerKind = answer.kind

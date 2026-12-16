@@ -163,7 +163,15 @@ server.registerTool('progress_settings', {
   const thread = bound(ticket,extra._meta)
   if (!thread) return failure(NO_THREAD)
   if (pet && !patch) return result(petAction(store(),thread,pet))
-  return patch && !pet ? result({ settings:store().configure(patch) }) : failure('请选择一项操作。')
+  if (!patch || pet) return failure('请选择一项操作。')
+  const s = store(), settings = s.configure(patch)
+  // Return the scoped readings with their label. A slow follow-up heartbeat
+  // must never present older cross-turn data as belonging to this turn.
+  if (patch.turnOnly != null || patch.filter != null) {
+    const { settings: current, metrics, rejected } = snapshot(s,thread)
+    return { content:[], structuredContent:{ settings:current, metrics, rejected } }
+  }
+  return result({ settings })
 })
 server.registerTool('progress_diagnostics', {
   title:'检查插件状态', _meta: appOnly, annotations:readOnly, inputSchema: panelInput,

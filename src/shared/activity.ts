@@ -28,6 +28,22 @@ export const jobs = {
   clean:    ['清理文件', 'qwen'],
   wait:     ['等待命令', 'gpt'],
   save:     ['整理文件', 'claude'],
+  mini:     ['小程序调试', 'grok'],
+  spec:     ['量取标注', 'gemini'],
+  contract: ['接口文档', 'gpt'],
+  network:  ['跟踪请求', 'deepseek'],
+  scan:     ['真机扫码', 'grok'],
+  slice:    ['导出切图', 'gemini'],
+  compare:  ['比对画面', 'gemini'],
+  logs:     ['追踪日志', 'grok'],
+  migrate:  ['迁移数据', 'deepseek'],
+  ci:       ['运行流水线', 'qwen'],
+  install:  ['安装升级', 'gpt'],
+  privacy:  ['核查权限', 'claude'],
+  charts:   ['生成图表', 'deepseek'],
+  confirm:  ['等待确认', 'claude'],
+  web:      ['检索网页', 'claude'],
+  toolWait: ['等待工具', 'gpt'],
   work:     ['工作中', 'gpt'],
 } as const satisfies Record<string, readonly [string, PetId]>
 export type Job = keyof typeof jobs
@@ -43,7 +59,8 @@ const filingAfterMs = 4500
 export function activeJob(op: Operation | null | undefined, now: number) {
   if (!op || !Number.isFinite(op.at) || now < op.at) return
   const age = now - op.at
-  if (op.job === 'wait') return age >= waitAfterMs && age < maxWaitMs ? 'wait' : undefined
+  if (op.job === 'wait' || op.job === 'toolWait')
+    return age >= waitAfterMs && age < maxWaitMs ? op.job : undefined
   if (op.saved && age >= filingAfterMs) return age < feedbackMs ? 'save' : undefined
   return age < feedbackMs ? op.job : undefined
 }
