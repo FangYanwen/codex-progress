@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { festivalIds, festivals, type Festival } from '../pets/festivals'
 import { useWorkshop } from '../pets/context'
-import { artwork, figure } from '../pets/art'
+import { artwork, portrait } from '../pets/art'
 import FestivalDecorations from '../pets/FestivalDecorations.vue'
 const emit = defineEmits<{ show: [] }>()
 const w = useWorkshop()
@@ -19,7 +19,7 @@ function reset() {
 <template>
   <div class="cp-scene cp-sample">
     <img class="cp-room" :src="artwork(w.dark ? 'night' : 'day')" alt="" />
-    <img class="cp-stand" :src="figure(w.pet)" alt="" />
+    <span class="cp-stand" :style="portrait(w.pet)" aria-hidden="true" />
     <FestivalDecorations :holiday="id" :ambient="w.enabledMotion && w.prefs.environmentAnimation" />
   </div>
   <div class="cp-description">

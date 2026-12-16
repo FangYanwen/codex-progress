@@ -10,15 +10,13 @@ type Partner = {
   tint: string
   ink: string
   cheer: string
+  greeting: string
 }
 
 export const pets: Record<PetId, Partner> = {
-  deepseek: {id:'DeepSeek', name:'大肥鱼', role:'数据分析', tint:'#519efd', ink:'#233d88', cheer:'收到，向深处游！'},
-  gpt:      {id:'GPT', name:'小龙女', role:'程序开发', tint:'#b595ff', ink:'#49325a', cheer:'翅膀就位，一起加油！'},
-  claude:   {id:'Claude', name:'千金', role:'代码审查', tint:'#ed8b4a', ink:'#4b231d', cheer:'书签夹好了，继续吧。'},
-  gemini:   {id:'Gemini', name:'哈基米', role:'界面设计', tint:'#e789dd', ink:'#53243d', cheer:'灵感来了，喵！'},
-  grok:     {id:'Grok', name:'大小姐', role:'测试修复', tint:'#ee657f', ink:'#38202d', cheer:'再小的线索也不放过。'},
-  qwen:     {id:'Qwen', name:'小千', role:'验收交付', tint:'#8888fa', ink:'#332248', cheer:'风正好，继续前行！'},
+  deepseek: {id:'DeepSeek', name:'大肥鱼', role:'数据分析', tint:'#519efd', ink:'#233d88', cheer:'收到，向深处游！', greeting:'摆摆尾巴，收到啦！'},
+  gpt:      {id:'GPT', name:'白龙女', role:'程序开发', tint:'#b595ff', ink:'#49325a', cheer:'翅膀就位，一起加油！', greeting:'小翅膀也在和你打招呼！'},
+  gemini:   {id:'Gemini', name:'哈基米', role:'界面设计', tint:'#e789dd', ink:'#53243d', cheer:'灵感来了，喵！', greeting:'击个爪，喵！'},
 }
 export const cast = petIds.map(id => pets[id])
 

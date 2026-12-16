@@ -1,12 +1,12 @@
-import { TAU, smooth, clamp, frac, mix, sin, cos, cuffs, getFace, lipPoints, gate, pulse, rgba } from './skeleton.js'
-import { BASE, SCALE } from './gait.js'
-import { TILE, TILEY } from './gpu.js'
+import { CELL_W,CELL_H,SOLE,lighting } from './clips.js'
+import { TAU, smooth, clamp, frac, mix, sin, cos, gate, pulse, rgba } from './skeleton.js'
+import { SCALE } from './gait.js'
 import { cast } from '../catalog'
 import { jobs } from '../../../shared/activity'
 import { createScreens } from './screens.js'
 import { createProps } from './props.js'
 
-export function compositor(g, atlas, setCache){
+export function compositor(g, setCache){
 g.lineCap='round';g.lineJoin='round';g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
 function shape(d,fill,edge,line=1){
  const p=typeof d==='string'?new Path2D(d):d;
@@ -32,35 +32,20 @@ function shadow(p){
  const flight=clamp(p.air/102);
  spread(-8,1,170-42*flight,25,.25-.14*flight);
  spread(4,0,97,18,.25-.19*flight);
- if(p.weight<1)spread(0,0,54,7,.61*(1-flight)*(1-p.weight));
- for(const f of p.legs)spread(f.x+p.face*8,0,43,7,p.weight*.6*(1-smooth(0,46,BASE-f.y+p.air)));
+ if(p.run)spread(0,0,82,12,.26*p.run)
+ if(p.run<1)spread(0,0,54,7,.61*(1-flight)*(1-p.run))
  g.restore()
 }
-function stocking(p,f){
- const a=f.hip,b=f.knee,cx=f.ankle;
- const [cuffX,cuffY,wide,slope]=cuffs[p.i][p.d===2?0:1];
- const [ankleX,,ankleY]=getFace(p.i,p.d).foot;
- const theta=f.angle;
- const tint=p.i===1?['#ae98c6','#e6ddf1','#fff6ff','#bfa6d6']:p.i===5?['#7565a6','#aba4d5','#c4bded','#8b83bf']:['#e29c96','#ffe3d8','#fff1e7','#efa89a'];
- const edge=['#704463','#745086','#844332','#904b79','#552039','#322454'][p.i];
- function cap(s){
-  const x=cuffX-ankleX+s*wide*.86,y=cuffY-ankleY+6+s*wide*slope;
-  return [cx[0]+x*cos(theta)-y*sin(theta),cx[1]+x*sin(theta)+y*cos(theta)]
- }
- const l=cap(-1),rt=cap(1),w=wide*.84;
- const path=new Path2D();path.moveTo(a[0]-w,a[1]);
- path.quadraticCurveTo(b[0]-w,b[1],l[0],l[1]);path.lineTo(...rt);path.quadraticCurveTo(b[0]+w,b[1],a[0]+w,a[1]);path.closePath();
- const grad=blend(b[0]-w,b[1],b[0]+w,b[1],...tint);
- shape(path,grad,edge,1.3);
- if(!f.near)shape(path,'rgba(35,20,64,.20)')
+function cel(p,actor){
+ const {sx,sy,unit}=p.cel
+ // All soles are registered to the same baseline. Only the director moves
+ // the centre of mass in a jump; the drawings supply the crouch and tuck.
+ const left=p.x-CELL_W*.5*unit,top=p.y-p.air*p.scale-SOLE*unit
+ const light=lighting(p.cel)
+ if(light!=='none')g.filter=light
+ g.drawImage(actor.poses,sx,sy,CELL_W,CELL_H,left,top,CELL_W*unit,CELL_H*unit)
+ if(light!=='none')g.filter='none'
 }
-function sprite(p){
- g.save();g.translate(p.x,p.y-(BASE+p.air)*p.scale);g.scale(p.scale,p.scale);
- if(p.side){g.save();g.globalAlpha*=p.weight;for(const f of p.legs)stocking(p,f);g.restore()}
- g.drawImage(atlas,p.cell*TILE,0,TILE,TILEY,-330,-78,660,576);
- g.restore()
-}
-
 function bloom(x,y,r,color,alpha=.55,ratio=1){
  g.save();g.translate(x,y);g.scale(1,ratio);
  let q=g.createRadialGradient(0,0,0,0,0,r);q.addColorStop(0,rgba(color,alpha));q.addColorStop(.44,rgba(color,alpha*.36));q.addColorStop(1,rgba(color,0));
@@ -136,20 +121,6 @@ function castGlow(p){
  g.restore()
 }
 
-// A plain Canvas fallback uses the same individual direction drawings, carrier
-// position, desk and gesture timing on hosts without a WebGL2 context.
-function flat(p,actor){
- const a=p.arc,k=p.segment,anim=actor.frames
- const x=anim[(8-k)%8],y=anim[(15-k)%8]
- const q=smooth(.19,.81,a)
- g.save();g.translate(p.x,p.y-p.air*p.scale)
- g.scale(p.scale,p.scale);g.rotate(p.lean*.48)
- g.translate(.9*p.shift,-BASE+Math.min(0,p.bob)-Math.abs(p.beat)*9)
- // Keep the body opaque at the centre while transitioning the visible side.
- if(q<1){g.globalAlpha=1-q*q;g.drawImage(x,-240,0)}
- if(q>0){g.globalAlpha=1-(1-q)*(1-q);g.drawImage(y,-240,0)}
- g.restore()
-}
 const props=createProps({g,box,oval,shape,segment,star})
 const screen=createScreens({g,box,oval,segment,shape,star,ring,blend,design})
 function plate(p){
@@ -181,8 +152,8 @@ function design(t,f){
 }
 function tokenAt(p){
  let f=sin(p.heading*TAU/8);
- const x=p.x+f*(192+43*p.run)+p.shift*1.1;
- const y=p.y-230-(p.air-.55*p.bob)*SCALE+sin(p.time*3.19)*8-36*(p.send+p.receive)-27*p.run;
+ const x=p.x+f*(192+43*p.run);
+ const y=p.y-230-p.air*SCALE+sin(p.time*3.19)*8-36*(p.send+p.receive)-27*p.run;
  return {x,y}
 }
 function relayCard(x,y,size,t,glow,angle,check=false){
@@ -206,20 +177,9 @@ function signature(i,x,y,r,angle){
  }else if(i===1){
   g.rotate(.42);shape('M-12 19Q-22 -8 11 -23Q18 -13 12 -2L8 1L12 1Q8 14 -12 19Z',blend(5,-23,-6,18,'#fff','#e8d1ff'),'#fff',2);
   segment(-15,22,6,-10,'#b99ae0',2)
- }else if(i===2){
-  for(let j=0;j<9;j++){
-   g.rotate(TAU/9);segment(0,-12,0,-19,'#ffdf8d',3.5)
-  }
-  oval(0,0,8,8,'#ffae64','#fff8cb',2.5)
- }else if(i===3){
+ }else{
   shape('M0 -23 Q5 -6 21 0 Q5 6 0 23 Q-5 6 -21 0 Q-5 -6 0 -23Z',blend(-12,-18,12,18,'#6b9eff','#e6c4ff','#ff98db'),'#fff2c2',2.6);
   star(0,0,11,'#fffeef')
- }else if(i===4){
-  shape('M-20 -10L-9 -2L0 -17L9 -2L20 -10L14 10H-14Z',blend(-8,-12,7,10,'#ffdf8d','#ffaa40'),'#ffefca',2.2);
-  segment(-14,14,14,14,'#fff4c8',2.8);oval(0,2,3,4,'#bc3651')
- }else{
-  for(let j=0;j<5;j++){g.rotate(TAU/5);oval(0,-10,6.2,10,'#ebdbff','#fffcfa',1.6)}
-  oval(0,0,5,5,'#ffd889','#fff8d3',1.5)
  }
  g.restore()
 }
@@ -271,11 +231,9 @@ function projection(p,state){
 }
 function tea(p){
  if(!p.cup||p.cup<.002)return
- const lip=lipPoints[p.i][p.d]
- if(!lip)return
  const dir=p.panelSide,sip=p.sip
- const x=p.x+mix(dir*105,(lip[0]-240)*p.scale+dir*22,sip)
- const y=p.y+mix(-221,(lip[1]-BASE)*p.scale+47,sip)+p.bob*p.scale
+ const x=p.x+dir*mix(32,12,sip)
+ const y=p.y-p.cel.unit*mix(55,77,sip)
  g.save();g.globalAlpha*=p.cup;g.translate(x,y)
  g.rotate(dir*(.03+.29*sip))
  const tint=cast[p.i].tint,whiteCup='#fffdf5'
@@ -318,15 +276,14 @@ function delivery(state){
    g.restore()
  }
 }
-return function paint(state,actors,gpu){
+return function paint(state,actors){
  const cam={pan:state.pan}
  g.save()
  const w=g.canvas.width,h=g.canvas.height
  g.setTransform(w/1920,0,0,h/1080,0,0)
  scene(state,cam)
- gpu?.draw(state.people)
  for(const p of state.people){castGlow(p);shadow(p);projection(p,state)}
- for(const p of state.people)if(gpu)sprite(p);else flat(p,actors.get(p.i))
+ for(const p of state.people)cel(p,actors.get(p.i))
  for(const p of state.people){tea(p);props(p)}
  delivery(state);afterFX(state);foreground(state,cam)
  g.restore()

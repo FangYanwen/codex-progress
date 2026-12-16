@@ -5,8 +5,8 @@ https://www.pixiv.net/artworks/148186519
 https://www.bilibili.com/video/BV1bARXBYEZz/
 
 原设与改动
-六位伙伴基于角色造型使用 AI 辅助重新绘制，调整了比例、表情、服饰细节和姿势，
-并制作了 Q 版头像、八方向图、压缩纹理和转身插值数据。未复制原视频画面或音频。
+三位伙伴基于角色造型使用 AI 辅助重新绘制，调整了比例、表情、服饰细节和姿势，
+并制作了 Q 版头像、动作与注视图集、捧碗吃饭动作及压缩纹理。历史八方向图和转向插值数据不再用于新版面板。未复制原视频画面或音频。
 
 大肥鱼（DeepSeek 鲸鱼娘）
 原设作者  上善无形   https://www.bilibili.com/opus/1231977657712771073
@@ -16,13 +16,14 @@ https://www.bilibili.com/video/BV1bARXBYEZz/
 只可用于非商业目的，发布改编作品时须采用相同许可或兼容许可。具体权利和限制以许可原文为准。
 https://creativecommons.org/licenses/by-nc-sa/4.0/
 https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans
-本项目改编来源  https://github.com/FangYanwen/codex-progress/tree/v1.4.2
+本版改编素材  https://github.com/FangYanwen/codex-progress/tree/v1.5.0/src/panel/pets/art/actions/deepseek
+历史改编素材  https://github.com/FangYanwen/codex-progress/tree/v1.4.2
 适用范围为 src/panel/pets/art/office/ 中的 deepseek.webp、deepseek0.webp 至
-deepseek7.webp、deepseek.bin，以及构建后的 panel.html 和预览图中对应的鲸鱼娘素材部分。
+deepseek7.webp、deepseek.bin、src/panel/pets/art/actions/deepseek/poses.webp，以及构建后的 panel.html 和预览图中对应的鲸鱼娘素材部分。
 
-其他五位伙伴
-小龙女（GPT）、千金（Claude）、哈基米（Gemini）、大小姐（Grok）、小千（Qwen）
-参考 ZipZipPipe 的上述设计，遵循作者的署名、非商用要求。上述 CC 许可不适用于这五位伙伴。
+其他两位伙伴
+白龙女（GPT）、哈基米（Gemini）
+参考 ZipZipPipe 的上述设计，遵循作者的署名、非商用要求。上述 CC 许可不适用于这两位伙伴。
 如需超出原作者公开许可的用途，请另行联系相关权利人。
 
 角色声明适用于源文件、面板内嵌素材和预览图中的相应角色，不为插件代码另行授予许可。

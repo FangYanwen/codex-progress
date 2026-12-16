@@ -76,12 +76,17 @@
 .cp-room, .cp-stand { pointer-events: none; }
 .cp-stand {
   position: absolute;
-  bottom: 8%;
+  bottom: 10.5%;
   left: 50%;
   transform: translateX(-50%);
-  height: 76%;
+  height: 72%;
+  aspect-ratio: 192 / 208;
   filter: drop-shadow(0 3px 2px #17142e30);
 }
+.cp-stand.cp-desk-right { left: 70.625%; }
+.cp-stand.cp-desk-left { left: 29.375%; }
+.cp-full .cp-stand.cp-desk-right { left: 76%; }
+.cp-full .cp-stand.cp-desk-left { left: 24%; }
 .cp-tip {
   position: absolute;
   top: 7%;
@@ -101,7 +106,7 @@
 }
 .cp-controls {
   display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-columns: repeat(3,minmax(0,1fr));
   align-items: center;
   padding: 3px;
   min-height: 36px;

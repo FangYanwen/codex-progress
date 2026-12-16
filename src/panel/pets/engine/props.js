@@ -1,3 +1,4 @@
+import { handAnchor, keySide } from './clips.js'
 import { sin, cos } from './skeleton.js'
 
 // Local drawings in the actor's coordinate system. The sprite and the prop
@@ -133,16 +134,22 @@ export function createProps({g,box,oval,shape,segment,star}) {
  }
  return function props(p){
   if(!p.grips)return
-  const dir=p.panelSide,hand=dir>0?p.liftR:p.liftL
-  const x=p.x+dir*119+p.shift*p.scale
-  const y=p.y-190+(p.bob-p.air-hand*.65)*p.scale
+  const dir=p.panelSide
   for(const prop of p.grips){
    if(prop.opacity<.002)continue
    g.save()
    g.globalAlpha*=prop.opacity
-   g.translate(x+dir*prop.x,y+prop.y)
-   g.scale(dir,1);g.rotate(prop.angle)
-   items[prop.kind](prop.phase)
+   let phase=prop.phase
+   const [hx,hy]=handAnchor(p,prop.kind)
+   const desk=prop.kind==='keys'
+   const grip=desk ? 0 : ['book','board'].includes(prop.kind) ? .33 : .7
+   g.translate(hx+dir*prop.x*grip,hy+prop.y*grip)
+   if(desk){
+    phase=keySide(p.cel)
+    g.scale(1.15,.93)
+   }else g.scale(dir,1)
+   g.rotate(prop.angle)
+   items[prop.kind](phase)
    g.restore()
   }
  }

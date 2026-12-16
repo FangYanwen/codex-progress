@@ -1,8 +1,8 @@
 // Member order is also the texture index. Old animal names stay confined to
 // the preference reader, so existing settings are usable without a migration.
-export const petIds = ['deepseek','gpt','claude','gemini','grok','qwen'] as const
+export const petIds = ['deepseek','gpt','gemini'] as const
 export type PetId = (typeof petIds)[number]
-export const crew: PetId[] = ['gpt','claude','gemini','deepseek','grok','qwen']
+export const crew: PetId[] = ['gpt','gemini','deepseek']
 export interface PetPreferences {
   enabled: boolean
   members: PetId[]
@@ -19,7 +19,7 @@ export const petDefaults: PetPreferences = {
   environmentAnimation: true, dialogue: true, mouseInteraction: true, easterEggs: true, festivals: true,
 }
 const legacy: Record<string,PetId> = {
-  dragon:'gpt', rabbit:'claude', fox:'gemini', whale:'deepseek', robotCat:'grok', mushroom:'qwen',
+  dragon:'gpt', fox:'gemini', whale:'deepseek',
 }
 export function isPet(value: unknown): value is PetId {
   return typeof value === 'string' && petIds.includes(value as PetId)
@@ -30,7 +30,7 @@ export function studioPreferences(saved?: Partial<PetPreferences> & {defaultPet?
   const first = legacy[saved.defaultPet ?? '']
   const selected = Array.isArray(saved.members) ? [...new Set(saved.members.filter(isPet))] : []
   if (selected.length) s.members = selected
-  else if (isPet(first)) s.members = [first,...crew.filter(id=>id!==first)]
+  else if (!saved.members?.length && isPet(first)) s.members = [first,...crew.filter(id=>id!==first)]
   if (saved.display === 'collapsed') s.display = 'collapsed'
   if (saved.lighting === 'light'||saved.lighting === 'dark') s.lighting = saved.lighting
   for (const k of ['enabled','environmentAnimation','dialogue','mouseInteraction','easterEggs','festivals'] as const)

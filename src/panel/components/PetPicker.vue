@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { crew, type PetId } from '../../shared/pets'
-import { avatar } from '../pets/art'
+import { portrait } from '../pets/art'
 import { pets } from '../pets/catalog'
 import { useWorkshop } from '../pets/context'
 import ControlIcon from '../pets/ControlIcon.vue'
@@ -40,14 +40,14 @@ async function confirm() {
   <div class="cp-description">
     <b>{{ temporary ? '本次任务' : members.length === 1 ? '单人工作' : '自动分工' }}</b>
     <span v-if="temporary">{{ current === 'auto' ? '跟随步骤' : pets[current].name + ' · 已点名' }}</span>
-    <span v-else>已选 {{ members.length }} / 6</span>
+    <span v-else>已选 {{ members.length }} / {{ crew.length }}</span>
   </div>
   <div class="cp-grid cp-cast">
     <button v-for="id in crew" :key="id" class="cp-card" :aria-pressed="selected(id)"
       :aria-label="pets[id].name+' · '+duty(id)"
       :style="{'--pal':pets[id].tint}" :disabled="w.busy || (!temporary && selected(id) && members.length===1)"
       @click="choose(id)">
-      <img alt="" :src="avatar(id)" draggable="false" />
+      <span class="cp-avatar" :style="portrait(id,true)" aria-hidden="true" />
       <ControlIcon v-if="selected(id)" name="check" />
       <b>{{ pets[id].name }}</b>
       <small>{{ duty(id) }}</small>
@@ -61,7 +61,7 @@ async function confirm() {
     </template>
   </div>
   <p class="cp-note" v-if="temporary">点名后由她负责本次全部步骤，动作随操作变化。下个任务恢复常用小队。</p>
-  <p class="cp-note" v-else>{{ members.length === 1 ? pets[members[0]].name + ' 独立完成所有步骤，随工作切换道具。' : '勾选 1–6 人。单人全程参与，多人按步骤接力。' }}{{ w.assigned ? '本次点名仍然有效。' : '' }}</p>
+  <p class="cp-note" v-else>{{ members.length === 1 ? pets[members[0]].name + ' 独立完成所有步骤，随工作切换道具。' : `勾选 1–${crew.length} 人。单人全程参与，多人按步骤接力。` }}{{ w.assigned ? '本次点名仍然有效。' : '' }}</p>
   <button class="cp-primary" :disabled="w.busy" @click="confirm">
     {{ temporary ? (current==='auto' ? '按步骤分工' : '确认点名') : '保存小队' }}
   </button>

@@ -15,7 +15,7 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.4.3'
+export const version = '1.5.0'
 export const defaults = {
   pets: petDefaults,
   autoOpen: true, timers: true, collapse: false, animation: true,
