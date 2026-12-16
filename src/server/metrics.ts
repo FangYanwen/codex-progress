@@ -1,5 +1,6 @@
 import type { Sample, Usage } from '../shared/types'
 import type { State } from './storage'
+import { observeTurn, retired } from './turns'
 
 export function count(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -54,11 +55,13 @@ export function meter(state: State, e: HookEvent, now: number) {
   if (typeof e.request_id !== 'string' || !e.request_id.trim() || e.request_id.length > 512 ||
     !count(e.attempt_number) || e.attempt_number < 1) return
   const key = JSON.stringify([e.turn_id, e.request_id, e.attempt_number])
-  if (state.recentKeys?.includes(key)) return
+  if (retired(state, e.turn_id) || state.recentKeys?.includes(key)) return
   const m = state.metrics
   if (e.hook_event_name === 'PreModelRequest') {
     if (state.request?.key === key) return
     if (state.turn !== e.turn_id) {
+      observeTurn(state, e.turn_id)
+      state.requestTurnAt = now
       m.outputTokens = undefined
       m.ttftMs = undefined
       state.hookUsage = undefined

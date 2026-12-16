@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { meter, type HookEvent } from '../server/metrics'
 import { safeId, Store } from '../server/storage'
 import { stopTask } from '../server/lifecycle'
+import { retired } from '../server/turns'
 
 function run() {
   const now = Date.now()
@@ -16,6 +17,10 @@ function run() {
   const store = new Store()
   try {
     store.change(thread, state => {
+      if (retired(state, turn)) return false
+      if (name === 'PostModelRequest' && state.turn !== turn) return false
+      const current = state.turn && !retired(state, state.turn) ? state.turn : state.taskTurn
+      if (!request && current && current !== turn) return false
       if (typeof e.transcript_path === 'string' && basename(e.transcript_path).endsWith('-' + thread + '.jsonl')) {
         state.transcript = e.transcript_path
       }
@@ -23,7 +28,6 @@ function run() {
         meter(state, e, now)
         if (state.turn === turn) state.hooksAt = now
       } else {
-        if (state.turn && state.turn !== turn) return
         state.stopped = true
         state.request = undefined
         state.metrics.measuring = false

@@ -35,15 +35,22 @@ const average = computed(() => averages.value.at(-1))
 const samples = computed(() => mode.value === 'request' ? requests.value.slice(-20) :
   mode.value === 'average' ? averages.value : bodies.value.slice(-20))
 const last = computed(() => samples.value.at(-1))
+const size = computed(() => Math.min(bodies.value.length, props.settings.window))
+const previousCount = computed(() => props.metrics.currentBodies == null ? undefined :
+  Math.max(0, size.value - props.metrics.currentBodies))
+const scope = computed(() => props.settings.turnOnly ? '仅本轮' :
+  previousCount.value == null || !size.value ? '近期' : previousCount.value ? '含前轮 '+previousCount.value+' 段' : '均为本轮')
 const caption = computed(() => {
-  if (!last.value) return mode.value === 'request' ? '等待请求样本' : '等待有效正文'
+  if (!last.value) return (props.settings.turnOnly ? '仅本轮 · ' : '') +
+    (mode.value === 'request' ? '等待请求样本' : '等待有效正文')
   const notes = [ageText(last.value.at,props.clock)]
   if (mode.value==='request') notes.unshift(view.value.requestOld ? '上次请求 · 含等待时间' : '含等待时间')
   else {
-    if (mode.value==='average') notes.unshift(Math.min(bodies.value.length,props.settings.window)+' / '+props.settings.window+' 个样本')
+    if (mode.value==='average') notes.unshift(size.value+' / '+props.settings.window+' 段',scope.value)
     else notes.unshift(props.metrics.answerKind==='progress'?'进度消息':'回答正文')
     notes.unshift(view.value.bodyOld?'上次 · 估算':'估算')
   }
+  if (mode.value!=='average' && props.settings.turnOnly) notes.unshift('仅本轮')
   return notes.join(' · ')
 })
 function choose(e: Event) {
@@ -105,7 +112,8 @@ const rows = computed<MetricRow[]>(() => [
       <div class="inset">
         <h3>本次测速依据</h3>
         <dl>
-          <div><dt>有效正文样本</dt><dd>{{Math.min(bodies.length,settings.window)}} / {{settings.window}} 段</dd></div>
+          <div><dt>正文窗口范围</dt><dd>{{scope}}</dd></div>
+          <div><dt>有效正文样本</dt><dd>{{size}} / {{settings.window}} 段</dd></div>
           <div><dt>累计正文 Token</dt><dd>{{average ? amount(average.tokens) : '--'}}</dd></div>
           <div><dt>累计正文耗时</dt><dd>{{average ? seconds(average.durationMs)+' 秒' : '--'}}</dd></div>
           <div><dt>近期正文均速</dt><dd>{{rate(average)}}</dd></div>

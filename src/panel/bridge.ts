@@ -1,7 +1,7 @@
 import { App } from '@modelcontextprotocol/ext-apps'
 import type { PetAction } from '../shared/pets'
 import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { defaults, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
+import { defaults, emptyMetrics, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
 
 export type Link = 'loading' | 'online' | 'retry' | 'offline' | 'unbound'
 export function useProgress() {
@@ -38,10 +38,13 @@ export function useProgress() {
     try {
       const data = await action('progress_settings',pet ? {pet} : {patch})
       if (state.value) {
-        const { settings, task } = data as Partial<Snapshot>
+        const { settings, task, metrics, rejected } = data as Partial<Snapshot>
         const old = state.value
-        if (settings) state.value = { ...old, settings }
-        else if (task && old.task?.id === task.id && old.task.startedAt === task.startedAt && old.task.updatedAt === task.updatedAt)
+        if (settings) {
+          const changed = old.settings?.turnOnly !== settings.turnOnly || old.settings?.filter !== settings.filter
+          state.value = metrics || changed ? { ...old, settings, metrics:metrics ?? emptyMetrics(), rejected }
+            : { ...old, settings }
+        } else if (task && old.task?.id === task.id && old.task.startedAt === task.startedAt && old.task.updatedAt === task.updatedAt)
           state.value = { ...old, task }
       }
       theme()

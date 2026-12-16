@@ -4,6 +4,7 @@ import { TILE, TILEY } from './gpu.js'
 import { cast } from '../catalog'
 import { jobs } from '../../../shared/activity'
 import { createScreens } from './screens.js'
+import { createProps } from './props.js'
 
 export function compositor(g, atlas, setCache){
 g.lineCap='round';g.lineJoin='round';g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
@@ -149,10 +150,15 @@ function flat(p,actor){
  if(q>0){g.globalAlpha=1-(1-q)*(1-q);g.drawImage(y,-240,0)}
  g.restore()
 }
+const props=createProps({g,box,oval,shape,segment,star})
 const screen=createScreens({g,box,oval,segment,shape,star,ring,blend,design})
 function plate(p){
  const a=p.panel||0;
- return {x:p.consoleX??p.x+p.panelSide*641,y:514+8*sin(p.time*2.4),size:.57+.43*a,open:a}
+ // Use CSS pixels so a high-DPI backing store does not shrink a narrow panel.
+ const cssWidth=g.canvas.clientWidth||640, zoom=clamp(460/cssWidth,1.09,1.41)
+ const font=clamp(Math.round(11*1920/(cssWidth*zoom)),37,52)
+ const x=(p.consoleX??p.x+p.panelSide*641)+p.panelSide*(zoom-1.09)*264
+ return {x,y:514+8*sin(p.time*2.4),size:(.57+.43*a)*zoom,open:a,font}
 }
 function design(t,f){
  box(29,89,360,201,13,'#f4f0ff');
@@ -247,7 +253,7 @@ function projection(p,state){
  shape(edge,null,'#fff4cc',3.4);g.setLineDash([])
  star(v.x,v.y,15+3*sin(6*t),'#fffcd5',t*.56)
  bloom(a.x,a.y,436,hue,.22,.74)
- g.translate(a.x,a.y);g.scale(a.size*1.09,a.size*1.09);g.transform(1,-p.panelSide*.024,.006,1,0,0)
+ g.translate(a.x,a.y);g.scale(a.size,a.size);g.transform(1,-p.panelSide*.024,.006,1,0,0)
  g.translate(-264,-167)
  box(0,9,528,334,26,'#17142c36')
  box(0,0,528,334,25,blend(0,0,511,358,'#282741f8','#27233cf5','#19283ef9'),'#fbf8ffdf',3)
@@ -255,7 +261,7 @@ function projection(p,state){
  segment(20,66,508,66,'#ffffff26',2)
  ring(485,33,12,t*2.8,t*2.8+4.63,hue,4)
  // Keep a single legible title while the illustrations cross-fade.
- label(jobs[tool]?.[0] ?? jobs.work[0],264,34,37,'#f8f5ff',650,'center')
+ label(jobs[tool]?.[0] ?? jobs.work[0],264,34,a.font,'#f8f5ff',650,'center')
  if(state.observed)oval(485,33,5,5,'#7de7cb')
  if(state.prior)screen(state.prior,t,1-state.blend)
  screen(tool,t,state.blend)
@@ -321,7 +327,7 @@ return function paint(state,actors,gpu){
  gpu?.draw(state.people)
  for(const p of state.people){castGlow(p);shadow(p);projection(p,state)}
  for(const p of state.people)if(gpu)sprite(p);else flat(p,actors.get(p.i))
- for(const p of state.people)tea(p)
+ for(const p of state.people){tea(p);props(p)}
  delivery(state);afterFX(state);foreground(state,cam)
  g.restore()
 }

@@ -37,6 +37,13 @@ const pendingDays = ref<Settings['days']>()
   <div class="settings">
     <section v-for="group in groups" :key="group.name">
       <h2>{{group.name}}</h2>
+      <template v-if="group.name==='速度与用量'">
+        <label>仅统计本轮速度
+          <input type="checkbox" role="switch" :checked="settings.turnOnly" :disabled="saving" aria-describedby="scope-help"
+            @change="emit('change',{turnOnly:!settings.turnOnly})">
+        </label>
+        <p class="scope-help" id="scope-help">开启后，正文、请求和首 Token 延迟只显示本轮数据。关闭后恢复近期记录。</p>
+      </template>
       <label v-for="[key,title] in group.items" :key="key">{{title}}
         <input type="checkbox" role="switch" :checked="settings[key]" :disabled="saving" @change="emit('change',{[key]:!settings[key]})">
       </label>

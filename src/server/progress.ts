@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { states, type Step, type StepInput, type Task } from '../shared/types'
 import type { State, Store } from './storage'
 import { recordCost } from './overhead'
+import { bindTask, retired, syncTurn } from './turns'
+import { confirmsTurn } from './transcript'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
 // Retain the strict server limits without repeating them in the model schema.
@@ -57,7 +59,11 @@ function expand(state: State, input: Sync, turn?: string): Sync {
   return { taskId, action:'update', steps:sequential(old.steps.map(s => s.title),done) }
 }
 
-function apply(state: State, turn: string | undefined, original: Sync) {
+function apply(state: State, reported: string | undefined, original: Sync, thread: string) {
+  const confirmed = !!reported && !!state.turn && !state.stopped &&
+    reported !== state.turn && !retired(state, reported) &&
+    confirmsTurn(thread, state.transcript, reported, Math.max(state.hooksAt ?? 0, state.task?.updatedAt ?? 0))
+  const turn = syncTurn(state, reported, !!original.plan || original.action === 'start', original.taskId, confirmed)
   const input = expand(state, original, turn)
   const items = input.changes ?? input.steps
   if (!items || (input.steps && input.changes) || (input.changes && input.action === 'start') ||
@@ -65,7 +71,7 @@ function apply(state: State, turn: string | undefined, original: Sync) {
   if (new Set(items.map(s => s.id)).size !== items.length) throw Error('步骤 ID 必须唯一')
   if (items.some(s => ['blocked','failed'].includes(s.status) && !s.reason)) throw Error('受阻或失败时请说明原因')
   const old = state.task
-  const restarted = input.action === 'start' && old?.endedAt && turn && turn !== state.taskTurn
+  const restarted = input.action === 'start' && turn && state.taskTurn && turn !== state.taskTurn
   const current = old?.id === input.taskId && !restarted ? old : undefined
   if (!current && input.action !== 'start') throw Error('任务已切换，请勿覆盖其他任务')
   // Retried starts must not roll back later updates to the same task.
@@ -95,8 +101,7 @@ function apply(state: State, turn: string | undefined, original: Sync) {
       reason: ['blocked','failed','interrupted'].includes(item.status) ? item.reason : undefined,
     }
   })
-  const taskTurn = turn ?? (state.stopped ? undefined : state.turn)
-  if (current && current.steps.length === steps.length && state.taskTurn === taskTurn &&
+  if (current && current.steps.length === steps.length && state.taskTurn === turn &&
     steps.every((step, i) => {
       const prev = current.steps[i]
       return prev.id === step.id && prev.title === step.title &&
@@ -114,8 +119,8 @@ function apply(state: State, turn: string | undefined, original: Sync) {
     updatedAt: now, endedAt: ended ? current?.endedAt ?? now : undefined,
   }
   if (current?.assignedPet) task.assignedPet = current.assignedPet
+  bindTask(state, turn, task.id)
   state.task = task
-  state.taskTurn = taskTurn
   state.revision++
   return true
 }
@@ -123,7 +128,7 @@ function apply(state: State, turn: string | undefined, original: Sync) {
 export function syncTask(store: Store, thread: string, turn: string | undefined, input: Sync) {
   let receipt!: { visible: boolean; shouldOpen?: boolean }
   store.change(thread, state => {
-    const changed = apply(state, turn, input)
+    const changed = apply(state, turn, input, thread)
     const settings = store.settings()
     const visible = store.visible(thread,settings.interval)
     if (visible && changed) state.attempted = true
