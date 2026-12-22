@@ -29,6 +29,7 @@ const cache = computed(() => {
     <p class="helper" v-else-if="u.total_tokens==null">等待本轮用量记录。</p>
     <template v-if="detailed">
       <dl>
+        <div><dt>本插件 Token 用量 <small>估算</small></dt><dd>{{fmt(metrics.pluginTokens)}}</dd></div>
         <div><dt>缓存命中输入</dt><dd>{{fmt(u.cached_input_tokens)}}</dd></div>
         <div><dt>未缓存输入</dt><dd>{{fmt(part(u.input_tokens,u.cached_input_tokens))}}</dd></div>
         <div><dt>输入缓存命中率</dt><dd>{{cache}}</dd></div>
@@ -36,7 +37,7 @@ const cache = computed(() => {
         <div><dt>其他输出</dt><dd>{{fmt(part(out,u.reasoning_output_tokens))}}</dd></div>
         <div><dt>已记录请求数</dt><dd>{{fmt(metrics.requests)}}</dd></div>
       </dl>
-      <p class="helper">缓存命中已计入输入，推理已计入输出。用量不代表费用或套餐额度。</p>
+      <p class="helper">插件用量仅估算本轮进度工具的参数与文本回执，不额外计入总量。缓存命中已计入输入，推理已计入输出。用量不代表费用或套餐额度。</p>
     </template>
   </section>
 </template>

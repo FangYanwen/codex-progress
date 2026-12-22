@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
 import type { OpenAIUiResourceMetadata, OpenAIUiToolMetadata } from '@openai/mcp-extensions/server'
 import { Store, safeId } from './storage'
+import { panelTitle } from './panelTab'
 import { syncSchema, syncTask, taskStatus } from './progress'
 import { defaults, version, type PanelReply, type Snapshot, type SnapshotParts } from '../shared/types'
 import { recordCost } from './overhead'
@@ -16,18 +18,19 @@ import { checkRelease } from './updates'
 import { diagnose } from './diagnostics'
 import { snapshot } from './transcript'
 
-const uri = 'ui://codex-progress/panel-v1.html'
+const uri = 'ui://codex-progress/panel-v2.html'
 const html = readFileSync(join(__dirname, 'panel.html'), 'utf8')
 const icons = (['light', 'dark'] as const).map(theme => ({
   src: 'data:image/svg+xml;base64,' + readFileSync(join(__dirname, '../assets', theme === 'dark' ? 'icon-dark.svg' : 'icon.svg')).toString('base64'),
   mimeType: 'image/svg+xml', theme, sizes: ['any'],
 }))
-const server = new McpServer({ name: 'codex-progress', version, title: '任务进度与速度', icons })
-const presentation = { availableDisplayModes: ['fullscreen'], preferredDisplayMode: 'fullscreen' } satisfies OpenAIUiResourceMetadata
+const server = new McpServer({ name: 'codex-progress', version, title: panelTitle, icons })
+const presentation = { availableDisplayModes: ['fullscreen','inline'], preferredDisplayMode: 'fullscreen' } satisfies OpenAIUiResourceMetadata
 const entrypoint = { entrypoints: [{ type: 'thread' }], preferredModelDisplayMode: 'fullscreen' } satisfies OpenAIUiToolMetadata
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
 const appOnly = { ui: { visibility: ['app'] } }
 const panelInput = { ticket: z.string().regex(/^[a-f0-9]{64}$/) }
+const viewInput = { ...panelInput, instance: z.string().uuid().optional() }
 const NO_THREAD = '无法绑定当前会话。'
 type Meta = Record<string, unknown> | undefined
 function threadOf(meta: Meta) {
@@ -49,16 +52,19 @@ function result(value: Record<string, unknown>) {
 let db: Store | undefined
 function store() { return db ??= new Store() }
 
-registerAppResource(server, '任务进度与速度', uri, {
-  description: '当前本地对话任务和输出速度。', mimeType: RESOURCE_MIME_TYPE,
-}, async () => ({ contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: html, _meta: {
-  ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } },
-  'openai/ui': presentation,
-} }] }))
+// Keep resources referenced by saved tabs available after the upgrade.
+for (const resourceUri of [uri, 'ui://codex-progress/panel-v1.html']) {
+  registerAppResource(server, panelTitle, resourceUri, {
+    description: '当前本地对话任务和输出速度。', mimeType: RESOURCE_MIME_TYPE,
+  }, async () => ({ contents: [{ uri:resourceUri, mimeType: RESOURCE_MIME_TYPE, text: html, _meta: {
+    ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } },
+    'openai/ui': resourceUri === uri ? presentation : { ...presentation, availableDisplayModes:['fullscreen'] },
+  } }] }))
+}
 
 const openConfig = {
-  title: '任务进度与速度',
-  description: '首次 shouldOpen 或用户要求时打开。',
+  title: panelTitle,
+  description: '仅 shouldOpen=true 或用户明确要求打开时调用一次，隐藏和心跳超时不重开。',
   inputSchema: {}, annotations: readOnly,
   _meta: { ui: { resourceUri: uri, visibility: ['app', 'model'] as ('app'|'model')[] }, 'openai/ui': entrypoint },
 }
@@ -66,14 +72,17 @@ registerAppTool(server, 'progress_open', openConfig, async (_args, extra) => {
   const thread = threadOf(extra._meta)
   if (!thread) return failure(NO_THREAD)
   const s = store()
-  const text = '已请求'
+  // This acknowledges the request only. A view reports its own visibility.
+  const reply = result({ requested:true })
+  let ticket!: string
   s.change(thread, state => {
-    state.attempted = true
-    recordCost(state, 'open', {}, text)
+    ticket = s.issue(thread)
+    recordCost(state, 'open', {}, reply.content[0].text)
   })
-  const ticket = s.issue(thread)
-  return { content: [{ type: 'text' as const, text }],
-    _meta: { ticket } }
+  // Desktop tracks live calls separately from results restored from history.
+  // Give the UI a render opportunity on launch only, outside the transaction.
+  await delay(250)
+  return { ...reply, _meta: { ticket, issuedAt:Date.now() } }
 })
 
 server.registerTool('progress_sync', {
@@ -87,7 +96,7 @@ server.registerTool('progress_sync', {
 })
 
 server.registerTool('progress_status', {
-  title: '确认进度面板可见性', description: '查可见性与进度。',
+  title: '确认进度面板可见性', description: '查进度、可见性和会话是否已有面板。不要轮询。',
   inputSchema: { waitMs: z.number().int().min(0).max(3000).optional() }, annotations: readOnly,
 }, async ({waitMs}, extra) => {
   const thread = threadOf(extra._meta)
@@ -127,28 +136,33 @@ function panelReply(data: Snapshot, since?: string): PanelReply {
   return { patch, fingerprint }
 }
 
-function readPanel(ticket: string, meta: Meta, visible?: boolean, since?: string) {
+function readPanel(ticket: string, meta: Meta, instance?: string, visible?: boolean, since?: string, closed?: boolean) {
   const s = store()
   const thread = bound(ticket, meta)
   if (!thread) return { ...failure('面板与当前会话不匹配或已过期，请重新打开。'), structuredContent:{unbound:true} }
-  if (visible === false) {
-    s.heartbeat(ticket, false)
-    return result({ visible: false })
-  }
+  const event = visible === undefined ? 'read' : visible ? 'show' : closed ? 'close' : 'hide'
+  const owner = s.panelEvent(thread, ticket, instance ?? '', event)
+  if (visible === false) return result({ visible: false })
+  // Older panels only understand unbound. Stop them before reading the transcript.
+  if (!owner) return { content:[], structuredContent:instance ? {standby:true} : {unbound:true} }
   const data = snapshot(s, thread)
-  if (visible) s.heartbeat(ticket, true)
   // Only the app consumes snapshots. Avoid duplicating the same data as text.
   return { content:[], structuredContent:{...panelReply(data,since)} }
 }
 server.registerTool('progress_read', {
-  title: '读取面板数据', description: '供已绑定的进度面板读取当前会话。', inputSchema: panelInput,
-  _meta: appOnly, annotations: readOnly,
-}, ({ticket}, extra) => readPanel(ticket, extra._meta))
+  title: '读取面板数据', description: '供已绑定的进度面板读取当前会话。',
+  inputSchema: { ...viewInput, inline:z.boolean().optional() },
+  _meta: appOnly, annotations: { ...readOnly, readOnlyHint:false },
+}, ({ticket,instance,inline}, extra) => {
+  if (!inline) return readPanel(ticket, extra._meta, instance)
+  const thread = bound(ticket, extra._meta)
+  return result({ activate:!!thread && store().claimInline(thread, ticket) })
+})
 server.registerTool('progress_heartbeat', {
   title: '面板显示状态', description: '面板回报可见性并读取最新数据。',
-  inputSchema: { ...panelInput, visible: z.boolean(), since: z.string().regex(/^[a-f0-9]{16}(\.[a-f0-9]{16}){3}$/).optional() },
+  inputSchema: { ...viewInput, visible: z.boolean(), closed:z.boolean().optional(), since: z.string().regex(/^[a-f0-9]{16}(\.[a-f0-9]{16}){3}$/).optional() },
   _meta: appOnly, annotations: { ...readOnly, readOnlyHint: false },
-}, ({ticket,visible,since}, extra) => readPanel(ticket, extra._meta, visible, since))
+}, ({ticket,instance,visible,since,closed}, extra) => readPanel(ticket, extra._meta, instance, visible, since, closed))
 
 // Panel-only operations share the same host-thread and ticket checks as snapshots.
 function bound(ticket: string, meta: Meta) {

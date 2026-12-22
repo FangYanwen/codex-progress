@@ -13,6 +13,13 @@ export function estimateText(text: string) {
   return Math.round(cost)
 }
 
+// Use the same calibration for task counters and completed calls in the turn log.
+export function addEstimate(total: number | undefined, json: string, receipt: string) {
+  if (total == null || json.length > 4096 || /[^\x20-\x7e\p{Script=Han}，。！？、（）]/u.test(json+receipt) ||
+      /[A-Za-z\d_-]{24,}/.test(json+receipt)) return undefined
+  return total + estimateText(json) + estimateText(receipt)
+}
+
 // Count only successful calls to the three model-visible tools for this task.
 // App reads, heartbeats and hook payloads are never passed to this function.
 export function recordCost(state: State, kind: 'sync'|'status'|'open', args: object,
@@ -23,10 +30,5 @@ export function recordCost(state: State, kind: 'sync'|'status'|'open', args: obj
   if (light) count.light++
   const json = JSON.stringify(args)
   count.bytes += Buffer.byteLength(json) + Buffer.byteLength(receipt)
-  // Mixed scripts, arbitrary identifiers and long prose are outside calibration.
-  if (count.estimate != null && json.length <= 4096 &&
-      !/[^\x20-\x7e\p{Script=Han}，。！？、（）]/u.test(json+receipt) &&
-      !/[A-Za-z\d_-]{24,}/.test(json+receipt)) {
-    count.estimate += estimateText(json) + estimateText(receipt)
-  } else delete count.estimate
+  count.estimate = addEstimate(count.estimate, json, receipt)
 }
