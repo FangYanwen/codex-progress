@@ -12,7 +12,7 @@ import SpeedMonitor from './components/SpeedMonitor.vue'
 import PetWorkshop from './components/PetWorkshop.vue'
 import PetHub from './components/PetHub.vue'
 import { provideWorkshop } from './pets/context'
-const { state, link, active, refresh, message, health, save, saving, diagnose, check, checking, open } = useProgress()
+const { state, link, inline, active, refresh, message, health, save, saving, diagnose, check, checking, open } = useProgress()
 const settings = computed(() => state.value?.settings ?? defaults)
 const tab = ref('概览')
 const clock = ref(Date.now())
@@ -34,7 +34,8 @@ function navigate(next: string) {
 </script>
 
 <template>
-  <main v-if="state" :class="{compact:settings.compact,still:!settings.animation}">
+  <p v-if="inline" class="helper">可从会话右侧的插件入口打开「任务进度与速度」。</p>
+  <main v-else-if="state" :class="{compact:settings.compact,still:!settings.animation}">
     <nav aria-label="面板">
       <button v-for="name in ['概览','统计']" :key="name" :aria-pressed="tab===name" @click="navigate(name)">{{name}}</button>
       <button class="gear" :class="{update:hasUpdate(state.release?.tag)}" :title="hasUpdate(state.release?.tag)?'发现新版 '+state.release?.tag:'插件设置'" aria-label="插件设置" :aria-pressed="tab==='设置'" @click="navigate(tab==='设置'?'概览':'设置')">
@@ -72,6 +73,7 @@ function navigate(next: string) {
     </svg>
     <h2>任务进度与速度</h2>
     <p v-if="link==='loading'">正在连接当前对话…</p>
+    <p v-else-if="link==='standby'">当前对话已有任务面板。此标签已暂停刷新，可以关闭。</p>
     <p v-else-if="link==='retry' || link==='offline'">暂时无法读取进度，正在重试。</p>
     <p v-else>无法绑定当前对话。请从 Codex 本地会话的右侧面板重新打开。</p>
     <button v-if="link==='retry' || link==='offline'" @click="refresh">重新连接</button>

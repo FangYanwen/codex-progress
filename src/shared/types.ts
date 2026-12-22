@@ -15,7 +15,7 @@ export interface Task {
 export interface Sample { at: number; tokens: number; durationMs: number; speed: number }
 export type BodyKind = 'progress' | 'final'
 export type DelayKind = 'estimate' | 'upperBound' | 'actual'
-export const version = '1.5.0'
+export const version = '1.5.1'
 export const defaults = {
   pets: petDefaults,
   autoOpen: true, timers: true, collapse: false, animation: true,
@@ -54,6 +54,7 @@ export interface Timing {
   missing: boolean
 }
 export interface Metrics {
+  pluginTokens?: number
   timing?: Timing
   requestStartedAt?: number
   model?: string
@@ -101,7 +102,11 @@ export interface SnapshotParts {
   settings: Settings
   statistics: Pick<Snapshot,'overhead'|'release'>
 }
+// Desktop may defer mounting the tool result for several minutes.
+export const launchWindowMs = 10 * 60_000
 export interface PanelReply {
+  standby?: boolean
+  unbound?: boolean
   snapshot?: Snapshot
   fingerprint?: string
   patch?: Partial<SnapshotParts>

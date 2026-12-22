@@ -8,9 +8,12 @@ import { retired } from './turns'
 import { panelTask } from './pets'
 import { ActivityTrace } from './activity'
 import { maxWaitMs } from '../shared/activity'
+import { addEstimate } from './overhead'
 
 interface AnswerWindow { start: number; end: number; turn: string; kind: BodyKind; counted: boolean }
 interface Cursor extends Readings {
+  pluginCalls: Set<string>
+  pluginTokens?: number
   trackOperations?: boolean
   activity?: ActivityTrace
   recent?: { turn: string; pos: number; seen?: number; trace?: ActivityTrace }
@@ -221,6 +224,8 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
       c.gapAt = undefined
       c.usage = c.sum = c.requests = undefined
       c.seen.clear()
+      c.pluginCalls.clear()
+      c.pluginTokens = 0
       c.startedAt = at
       c.turn = safeId(p.turn_id) ? p.turn_id : undefined
       c.activity = c.turn && c.trackOperations ? new ActivityTrace() : undefined
@@ -230,6 +235,16 @@ function readLine(c: Cursor, thread: string, line: Buffer) {
     case 'item_started':
     case 'item_completed': {
       if (!c.turn || c.ended || p.turn_id !== c.turn) break
+      const item = p.item
+      if (p.type === 'item_completed' && item?.type === 'McpToolCall' &&
+          item.pluginId === 'codex-progress@local-task-monitor' && item.server === 'progress' &&
+          ['progress_sync','progress_status','progress_open'].includes(item.tool) &&
+          item.status === 'completed' && !item.result?.isError && !c.pluginCalls.has(item.id)) {
+        c.pluginCalls.add(item.id)
+        const reply = item.result?.content?.[0]
+        c.pluginTokens = item.arguments && reply?.type === 'text' && typeof reply.text === 'string'
+          ? addEstimate(c.pluginTokens, JSON.stringify(item.arguments), reply.text) : undefined
+      }
       if (p.item?.type === 'AgentMessage' && ['commentary','final_answer'].includes(p.item.phase)) {
         const start = p.started_at_ms, end = p.completed_at_ms
         if (count(start) && start <= at + 1000 && (p.type === 'item_started' || end > start))
@@ -282,7 +297,8 @@ function finishRequest(c: Cursor, usage: { output_tokens?: number; reasoning_out
 }
 
 function cursor(file: string, settings: Settings, hint?: string): Cursor {
-  return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [], rejected: 0, recentUsage: [] }
+  return { filter: settings.filter, since: Date.now()-settings.days*day, days: settings.days, seen: new Set(),
+    pluginCalls: new Set(), groupAt: 0, file, hint, pos: 0, tail: Buffer.alloc(0), verified: false, skip: false, ends: [], rates: [], rejected: 0, recentUsage: [] }
 }
 // A long transcript may take many bounded metric reads to replay. While behind,
 // use a small, forward-only tail for the workshop. Require both IDs on every
@@ -476,6 +492,7 @@ export function snapshot(store: Store, thread: string): Snapshot {
   metrics.requestInTurn = requestSince != null && !!recentRequest &&
     recentRequest.at - recentRequest.durationMs >= requestSince
   if (active?.startedAt) {
+    metrics.pluginTokens = active.pluginTokens
     const startedAt = Math.max(active.startedAt, active.groupAt)
     const sameTurn = state.turn === active.turn
     const request = metrics.history.at(-1)

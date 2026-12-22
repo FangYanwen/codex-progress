@@ -107,10 +107,7 @@ function apply(state: State, reported: string | undefined, original: Sync, threa
       return prev.id === step.id && prev.title === step.title &&
         prev.status === step.status && prev.reason === step.reason
     })) return false
-  if (!current) {
-    state.attempted = false
-    state.overhead = undefined
-  }
+  if (!current) state.overhead = undefined
   state.sequential = !!original.plan || original.done != null
   const ended = steps.every(s => s.status === 'completed') ||
     (!steps.some(s => s.status === 'in_progress') && steps.some(s => ['failed','interrupted'].includes(s.status)))
@@ -130,11 +127,10 @@ export function syncTask(store: Store, thread: string, turn: string | undefined,
   store.change(thread, state => {
     const changed = apply(state, turn, input, thread)
     const settings = store.settings()
+    const start = input.action === 'start' || !!input.plan
+    const shouldOpen = start && changed && settings.autoOpen && !state.task?.endedAt && store.reservePanel(thread)
     const visible = store.visible(thread,settings.interval)
-    if (visible && changed) state.attempted = true
-    receipt = input.action === 'start' || input.plan
-      ? { visible, shouldOpen: settings.autoOpen && !visible && !state.attempted && !state.task?.endedAt }
-      : { visible }
+    receipt = start ? { visible, shouldOpen } : { visible }
     recordCost(state, 'sync', input, JSON.stringify(receipt), !!input.plan || input.done != null)
     if (!changed) return 'counters'
   })
@@ -142,8 +138,9 @@ export function syncTask(store: Store, thread: string, turn: string | undefined,
 }
 export function taskStatus(store: Store, thread: string, state: State) {
   const settings = store.settings()
-  const visible = store.visible(thread, settings.interval)
+  const panelKnown = store.panelKnown(thread)
+  const visible = panelKnown && store.visible(thread, settings.interval)
   const steps = state.task?.steps ?? []
   return { taskId: state.task?.id, revision: state.revision, completed: steps.filter(s => s.status === 'completed').length,
-    total: steps.length, visible, shouldOpen: !!state.task && settings.autoOpen && !visible && !state.attempted && !state.task.endedAt }
+    total: steps.length, visible, panelKnown, shouldOpen: false }
 }

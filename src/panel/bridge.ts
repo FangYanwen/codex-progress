@@ -1,15 +1,17 @@
 import { App } from '@modelcontextprotocol/ext-apps'
 import type { PetAction } from '../shared/pets'
-import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { defaults, emptyMetrics, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { defaults, emptyMetrics, launchWindowMs, version, type Settings, type Health, type Snapshot, type PanelReply } from '../shared/types'
 
-export type Link = 'loading' | 'online' | 'retry' | 'offline' | 'unbound'
+export type Link = 'loading' | 'online' | 'retry' | 'offline' | 'unbound' | 'standby'
 export function useProgress() {
   const state = shallowRef<Snapshot>()
   const link = ref<Link>('loading')
   const client = new App({ name: 'codex-progress', version },
-    { availableDisplayModes: ['fullscreen'] }, { autoResize: false })
-  let ticket = '', connected = false, closed = false, hasRead = false
+    { availableDisplayModes: ['fullscreen','inline'] }, { autoResize: false })
+  const instance = crypto.randomUUID()
+  const inline = ref(false)
+  let ticket = '', issuedAt = 0, connected = false, closed = false, hasRead = false
   let poll: ReturnType<typeof setTimeout> | undefined
   let stale: ReturnType<typeof setTimeout> | undefined
   let generation = 0, failures = 0
@@ -18,7 +20,7 @@ export function useProgress() {
   let sizeObserver: ResizeObserver | undefined
   const active = ref(true)
   let observer: IntersectionObserver | undefined
-  const visible = () => !closed && !suspended && inView && document.visibilityState === 'visible' &&
+  const visible = () => !closed && !inline.value && !suspended && inView && document.visibilityState === 'visible' &&
     window.innerWidth > 0 && window.innerHeight > 0
   const message = ref('')
   const health = shallowRef<Health>()
@@ -77,10 +79,11 @@ export function useProgress() {
     const value = state.value?.settings?.theme ?? 'auto'
     document.documentElement.dataset.theme = value === 'auto' ? context?.theme ?? '' : value
   }
-  async function reportHidden() {
-    if (!connected || !ticket) return
+  async function reportHidden(teardown = false) {
+    if (!connected || !ticket || expired) return
     try {
-      await client.callServerTool({ name: 'progress_heartbeat', arguments: { ticket, visible: false } }, { timeout: 900 })
+      await client.callServerTool({ name: 'progress_heartbeat',
+        arguments: { ticket, instance, visible: false, closed:teardown } }, { timeout: 900 })
     } catch { /* Server also expires stale visibility leases. */ }
   }
   // At most one poll in flight. Visibility and binding changes invalidate old replies.
@@ -92,13 +95,20 @@ export function useProgress() {
     const seq = generation, initial = !hasRead
     try {
       const result = await client.callServerTool(initial
-        ? { name:'progress_read', arguments:{ ticket } }
-        : { name:'progress_heartbeat', arguments:{ ticket, visible:true, since:fingerprint } }, { timeout:3000 })
+        ? { name:'progress_read', arguments:{ ticket, instance } }
+        : { name:'progress_heartbeat', arguments:{ ticket, instance, visible:true, since:fingerprint } }, { timeout:3000 })
       if (seq !== generation || !visible()) return
-      const reply = result.structuredContent as (PanelReply & {unbound?:boolean}) | undefined
-      if (reply?.unbound) {
+      const reply = result.structuredContent as PanelReply | undefined
+      if (reply?.standby || reply?.unbound) {
         expired = true
-        link.value = 'unbound'
+        active.value = false
+        document.documentElement.toggleAttribute('data-paused',true)
+        link.value = reply.standby ? 'standby' : 'unbound'
+        if (reply.standby) {
+          state.value = undefined
+          // A host may ignore this request. In either case this view stays idle.
+          void client.requestTeardown().catch(() => {})
+        }
         return
       }
       if (result.isError || !reply) throw Error('invalid snapshot')
@@ -123,11 +133,7 @@ export function useProgress() {
       }
       link.value = 'online'
       failures = 0
-      if (initial) {
-        hasRead = true
-        await nextTick()
-        if (seq === generation && visible()) queued = true
-      }
+      hasRead = true
     } catch {
       if (seq !== generation || !visible()) return
       failures++
@@ -145,6 +151,7 @@ export function useProgress() {
     }
   }
   function visibility(force = false) {
+    if (expired || closed) return
     const shown = visible()
     if (!force && active.value === shown) return
     active.value = shown
@@ -154,16 +161,41 @@ export function useProgress() {
     hasRead = false
     fingerprint = undefined
     if (shown) void refresh()
-    else void reportHidden()
+    else if (!inline.value) void reportHidden()
+  }
+  // Codex can restore a completed tool call without opening its fullscreen tab.
+  // An inline view never renders a second workshop or starts a heartbeat.
+  function displayMode(mode: string) {
+    const next = mode === 'inline'
+    if (next === inline.value) return
+    inline.value = next
+    if (next) {
+      if (connected) void reportHidden(true)
+      state.value = undefined
+      void client.sendSizeChanged({height:48}).catch(() => {})
+    }
+    visibility(true)
+  }
+  async function startView() {
+    if (!connected || !ticket || closed) return
+    if (!inline.value) return visibility(true)
+    if (!issuedAt || Date.now()-issuedAt > launchWindowMs ||
+        !client.getHostContext()?.availableDisplayModes?.includes('fullscreen')) return
+    const seq = generation
+    try {
+      const claim = await action('progress_read',{inline:true})
+      if (!claim.activate || seq !== generation || !inline.value) return
+      const result = await client.requestDisplayMode({mode:'fullscreen'},{timeout:3000})
+      if (seq === generation && result.mode === 'fullscreen') displayMode(result.mode)
+    } catch { /* An unavailable display mode leaves the manual entrypoint accessible. */ }
   }
   const resize = () => visibility()
-  const resume = () => { suspended = false; visibility(true) }
-  const leave = (e: PageTransitionEvent) => {
-    if (!e.persisted) return shutdown()
+  const resume = () => { suspended = false; visibility() }
+  const leave = () => {
     suspended = true
     visibility()
   }
-  function shutdown() {
+  function shutdown(teardown = false) {
     if (closed) return
     closed = true
     active.value = false
@@ -177,9 +209,12 @@ export function useProgress() {
     window.removeEventListener('pageshow', resume)
     window.removeEventListener('focus', resume)
     window.removeEventListener('pagehide', leave)
-    return reportHidden()
+    if (!inline.value) return reportHidden(teardown)
   }
-  client.onhostcontextchanged = theme
+  client.onhostcontextchanged = context => {
+    theme()
+    if (context.displayMode) displayMode(context.displayMode)
+  }
   client.ontoolresult = params => {
     const token = params._meta?.ticket
     if (params.isError || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
@@ -195,12 +230,13 @@ export function useProgress() {
       message.value = ''
       state.value = undefined
       ticket = token
+      issuedAt = typeof params._meta?.issuedAt === 'number' ? params._meta.issuedAt : 0
       hasRead = false
       link.value = 'loading'
+      void startView()
     }
-    void refresh()
   }
-  client.onteardown = async () => { await shutdown(); return {} }
+  client.onteardown = async () => { await shutdown(true); return {} }
   onMounted(async () => {
     // An inactive tab can hide its iframe without changing the parent window's visibility.
     if (typeof IntersectionObserver !== 'undefined') {
@@ -223,11 +259,12 @@ export function useProgress() {
     stale = setTimeout(() => { if (link.value === 'loading') link.value = 'unbound' }, 7500)
     try {
       await client.connect(undefined, { timeout: 6000 })
+      displayMode(client.getHostContext()?.displayMode ?? 'fullscreen')
       connected = true
       theme()
-      void refresh()
+      void startView()
     } catch { link.value = 'unbound' }
   })
   onUnmounted(() => { void shutdown() })
-  return { state, link, active, refresh, message, health, save, saving, diagnose, check, checking, open }
+  return { state, link, inline, active, refresh, message, health, save, saving, diagnose, check, checking, open }
 }
